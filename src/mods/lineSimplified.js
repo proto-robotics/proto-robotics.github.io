@@ -27,6 +27,8 @@ import { Decoration, EditorView, ViewPlugin } from '@codemirror/view'
 import { blockSet, categoryLooks, deviceKinds } from '../libraries/engine'
 import { closeNumberPad, openNumberPad, usesNumberPad } from './numberPad'
 import { openRingMenu } from './radialMenu'
+import { allowPortrait } from '../helpers/screenTurnHelper'
+import { historyChangeEvent } from '../classes/editorMode'
 
 const isOn = () => document.body.classList.contains('simplified')
 
@@ -130,6 +132,14 @@ export const startLineSimplified = (view, Editor, hooks = {}) => {
         stops.push(() => target.removeEventListener(type, handler, options))
     }
     const text = () => view.state.doc.toString()
+
+    // ---- the app may turn to portrait while this editor shows ----
+    const turn = () => allowPortrait(isOn() && view.dom.isConnected)
+    listen(document, historyChangeEvent, turn)
+    const bodyWatch = new MutationObserver(turn)
+    bodyWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+    stops.push(() => bodyWatch.disconnect())
+    turn()
 
     // ---- the category colours of calls, from the ready lines ----
     /** A call's name to its category's colour (`drive` to Drivetrain's). */
