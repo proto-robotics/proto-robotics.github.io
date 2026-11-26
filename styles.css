@@ -1318,6 +1318,7 @@
     /* a note's link to a block: a line from a snap point on the note's
        edge to the block's nearest edge, with a dot at each end */
     .protoNoteLink {
+        fill: none;
         stroke: #4e4e4e;
         stroke-width: 2;
         stroke-linecap: round;

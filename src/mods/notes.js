@@ -93,6 +93,114 @@ const nearestOnEdge = (rect, p) => {
     return gaps.reduce((best, gap) => (gap[0] < best[0] ? gap : best))[1]
 }
 
+/** Whether the segment a-b crosses the rectangle (Liang-Barsky). */
+const crosses = (a, b, rect) => {
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    let t0 = 0
+    let t1 = 1
+    for (const [p, q] of [
+        [-dx, a.x - rect.x],
+        [dx, rect.x + rect.w - a.x],
+        [-dy, a.y - rect.y],
+        [dy, rect.y + rect.h - a.y],
+    ]) {
+        if (p === 0) {
+            if (q < 0) return false
+            continue
+        }
+        const r = q / p
+        if (p < 0) {
+            if (r > t1) return false
+            if (r > t0) t0 = r
+        } else {
+            if (r < t0) return false
+            if (r < t1) t1 = r
+        }
+    }
+    return t0 < t1
+}
+
+/**
+ * The shortest way from a to b that does not pass through the rectangles:
+ * straight where it can, otherwise from corner to corner of the ones in
+ * the way (a search over the corners that can see each other). Only the
+ * rectangles near a and b count, so it stays quick while things move.
+ * @returns {{x: number, y: number}[]} The turning points, a and b not included.
+ */
+const routeAround = (a, b, rectangles) => {
+    // a segment may touch a rectangle's edge, not go into it
+    const inside = (rect) => ({ x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 })
+    const reach = 260
+    const near = rectangles.filter(
+        (rect) =>
+            rect.x < Math.max(a.x, b.x) + reach &&
+            rect.x + rect.w > Math.min(a.x, b.x) - reach &&
+            rect.y < Math.max(a.y, b.y) + reach &&
+            rect.y + rect.h > Math.min(a.y, b.y) - reach,
+    )
+    const solid = near.map(inside)
+    const clear = (p, q) => !solid.some((rect) => crosses(p, q, rect))
+    if (clear(a, b)) return []
+    // the corners, but not ones inside another rectangle
+    const corners = near
+        .flatMap((rect) => [
+            { x: rect.x, y: rect.y },
+            { x: rect.x + rect.w, y: rect.y },
+            { x: rect.x, y: rect.y + rect.h },
+            { x: rect.x + rect.w, y: rect.y + rect.h },
+        ])
+        .filter((corner) => !solid.some((rect) => contains(rect, corner)))
+    const nodes = [a, ...corners, b]
+    const end = nodes.length - 1
+    // Dijkstra from a to b over the corners that can see each other
+    const cost = nodes.map(() => Infinity)
+    const back = nodes.map(() => -1)
+    const done = nodes.map(() => false)
+    cost[0] = 0
+    for (;;) {
+        let at = -1
+        for (let i = 0; i < nodes.length; i++) {
+            if (!done[i] && cost[i] < Infinity && (at < 0 || cost[i] < cost[at])) at = i
+        }
+        if (at < 0 || at === end) break
+        done[at] = true
+        for (let next = 0; next < nodes.length; next++) {
+            if (done[next] || next === at) continue
+            const through = cost[at] + distance(nodes[at], nodes[next])
+            if (through < cost[next] && clear(nodes[at], nodes[next])) {
+                cost[next] = through
+                back[next] = at
+            }
+        }
+    }
+    if (back[end] < 0) return []
+    const turns = []
+    for (let i = back[end]; i > 0; i = back[i]) turns.unshift(nodes[i])
+    return turns
+}
+
+/** A smooth curve through points (Catmull-Rom, as cubic Beziers), as a path. */
+const curveThrough = (points) => {
+    if (points.length < 3) {
+        return `M ${points[0].x} ${points[0].y} L ${points[1].x} ${points[1].y}`
+    }
+    let d = `M ${points[0].x} ${points[0].y}`
+    for (let i = 0; i < points.length - 1; i++) {
+        const p0 = points[i - 1] ?? points[i]
+        const p1 = points[i]
+        const p2 = points[i + 1]
+        const p3 = points[i + 2] ?? p2
+        const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 }
+        const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 }
+        d += ` C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${p2.x} ${p2.y}`
+    }
+    return d
+}
+
+/** How far a link keeps from the blocks it goes round. */
+const LINK_CLEARANCE = 14
+
 const contains = (rect, p, margin = 0) =>
     p.x >= rect.x - margin &&
     p.x <= rect.x + rect.w + margin &&
@@ -322,15 +430,28 @@ export const startNotes = (workspace, onChange) => {
                 links.set(id, { ...link, side: snap.side, t: snap.t })
             }
             const from = { x: snap.x, y: snap.y }
-            const to = nearestOnEdge(by, from)
+            // round the other blocks in the way (each block's own outline,
+            // with room kept), then to the linked block's nearest edge
+            const obstacles = workspace
+                .getAllBlocks(false)
+                .filter((other) => other !== block && !other.isShadow() && !other.isInsertionMarker())
+                .map(blockRect)
+                .map((r) => ({
+                    x: r.x - LINK_CLEARANCE,
+                    y: r.y - LINK_CLEARANCE,
+                    w: r.w + LINK_CLEARANCE * 2,
+                    h: r.h + LINK_CLEARANCE * 2,
+                }))
+            let to = nearestOnEdge(by, from)
+            const turns = routeAround(from, to, obstacles)
+            if (turns.length) {
+                to = nearestOnEdge(by, turns[turns.length - 1])
+            }
             svg(
-                'line',
+                'path',
                 {
                     class: 'protoNoteLink',
-                    x1: from.x,
-                    y1: from.y,
-                    x2: to.x,
-                    y2: to.y,
+                    d: curveThrough([from, ...turns, to]),
                 },
                 lines,
             )
@@ -356,8 +477,9 @@ export const startNotes = (workspace, onChange) => {
         if (linking) {
             return
         }
-        // a note (or anything) being dragged: no handle left behind
-        if (workspace.isDragging()) {
+        // a note (or anything) being dragged, or a press held: no handle
+        // left behind (Blockly does not count every note drag as a drag)
+        if (workspace.isDragging() || event.buttons) {
             hover = null
             handle.style.display = 'none'
             return
@@ -472,7 +594,12 @@ export const startNotes = (workspace, onChange) => {
         draw()
         frame = requestAnimationFrame(follow)
     }
-    const onDown = () => {
+    const onDown = (event) => {
+        // a press that is not on the handle (a note's drag, say) hides it
+        if (event.target !== handle && !linking) {
+            hover = null
+            handle.style.display = 'none'
+        }
         if (!frame && links.size) {
             frame = requestAnimationFrame(follow)
         }
