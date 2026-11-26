@@ -3073,6 +3073,104 @@
         scale: 1.1;
     }
 
+    /* a category's blocks in a grid, right of the column */
+    .block-grid {
+        position: absolute;
+        top: 14px;
+        z-index: 43;
+        display: flex;
+        flex-direction: column;
+        width: min(560px, calc(100% - 140px));
+        max-height: calc(100% - 28px);
+        border-top: 6px solid var(--colour);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.97);
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 10px 26px rgba(33, 36, 44, 0.2);
+        animation: block-grid-in 160ms ease-out;
+    }
+
+    @keyframes block-grid-in {
+        from {
+            opacity: 0;
+            translate: -12px 0;
+        }
+    }
+
+    .block-grid__head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 10px 6px 14px;
+        font-size: 18px;
+    }
+
+    .block-grid__head img {
+        width: 30px;
+        height: 30px;
+    }
+
+    .block-grid__head b {
+        flex: 1;
+    }
+
+    .block-grid .block-grid__close {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: none;
+        border-radius: 50%;
+        background: none;
+        box-shadow: none;
+        color: var(--text-muted);
+        cursor: pointer;
+    }
+
+    .block-grid .block-grid__close:hover {
+        background: var(--line);
+        color: var(--text);
+    }
+
+    .block-grid__body {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        grid-auto-flow: row dense;
+        gap: 10px;
+        padding: 6px 12px 14px;
+        overflow-y: auto;
+    }
+
+    .block-grid .block-grid__tile {
+        display: grid;
+        place-items: center start;
+        min-height: 64px;
+        padding: 10px 12px;
+        border: 2px solid transparent;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--colour) 9%, #fff);
+        box-shadow: none;
+        cursor: grab;
+        animation: wheel-tile-in 180ms ease-out var(--delay) backwards;
+        transition: border-color 100ms ease, background 100ms ease;
+    }
+
+    .block-grid .block-grid__tile:hover,
+    .block-grid .block-grid__tile:focus-visible {
+        border-color: var(--colour);
+        background: color-mix(in srgb, var(--colour) 16%, #fff);
+    }
+
+    .block-grid .block-grid__tile.is-wide {
+        grid-column: 1 / -1;
+    }
+
+    .block-grid__empty {
+        grid-column: 1 / -1;
+        margin: 8px 4px;
+        color: var(--text-muted);
+    }
+
     .canvas-tidy-button {
         right: 162px;
         bottom: 28px;

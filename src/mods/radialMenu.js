@@ -515,7 +515,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     // Nothing outside the menu is covered: a press anywhere else closes it
     // and goes on to what it was on (a press inside keeps it).
     const onPress = (event) => {
-        const inside = [Menu, SelectBar].some((Part) => Part?.contains(event.target))
+        const inside = [Menu, SelectBar, gridOpen() ? Column : null].some((Part) =>
+            Part?.contains(event.target),
+        )
         if (inside) {
             return
         }
@@ -548,6 +550,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Menu?.remove()
         Menu = null
         turnPage = null
+        showGridTab = null
         if (!options?.keep) {
             dropGhost()
         }
@@ -1922,7 +1925,19 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     label: 'Add Block',
                     colour: '#34B27D',
                     opens: true,
-                    act: () => categoriesMenu(slot),
+                    act: () => {
+                        const tabs = tabsFor((block) => slotFits(slot, block))
+                        if (!tabs.length) {
+                            close()
+                            showToast('info', 'No block fits there')
+                            return
+                        }
+                        const start = tabs.some((tab) => tab.name === lastTab) ? lastTab : tabs[0].name
+                        blockGrid(tabs, (block) => {
+                            close()
+                            placeInSlot(block, slot)
+                        }, start)
+                    },
                 },
             ],
             { icon: 'x', label: 'Close', act: close },
@@ -2073,17 +2088,107 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Column.append(Button)
         return Button
     }
-    /** Opens the block wheel on a tab (a category, or the clipboard). */
-    const openWheel = (name, Button) => {
-        const tabs = tabsFor(null)
-        if (!tabs.some((tab) => tab.name === name)) {
-            showToast('info', 'The clipboard is empty', 'Put a block on it from its ring: More, then Clipboard.')
+    // ---- the block grid: a category's blocks, right of the column ----
+
+    /** Switches the open grid to a tab, or null when no grid is open. */
+    let showGridTab = null
+    const gridOpen = () => Boolean(Menu?.classList.contains('block-grid'))
+
+    /**
+     * Opens a panel right of the categories with one tab's blocks in a
+     * grid, as big as fits to read. A click on a block puts it (`pick`),
+     * a drag takes it out like from the toolbox; the column switches the
+     * tab, and its open category again closes the panel.
+     * @param {object[]} tabs As for the wheel.
+     * @param {(block: object) => void} pick
+     * @param {string} [start] The tab to open on.
+     */
+    const blockGrid = (tabs, pick, start) => {
+        close({ keep: true })
+        const box = Canvas.getBoundingClientRect()
+        const column = Column.getBoundingClientRect()
+        Menu = el('div', 'block-grid')
+        Menu.setAttribute('role', 'dialog')
+        Menu.style.left = `${column.right - box.left + 12}px`
+        const Head = el('div', 'block-grid__head')
+        const Body = el('div', 'block-grid__body')
+        Menu.append(Head, Body)
+        Canvas.append(Menu)
+        const Grid = Menu
+
+        const show = (name) => {
+            const tab = tabs.find((each) => each.name === name)
+            const look = categories().find((each) => each.name === name)
+            Grid.style.setProperty('--colour', tab?.colour ?? look?.colour ?? RING_COLOUR)
+            for (const Button of Column.children) {
+                Button.classList.toggle('is-open', Button.dataset.tab === name)
+            }
+            Head.replaceChildren()
+            const image = categoryLooks[name]?.icon
+            if (image) {
+                const Image = el('img')
+                Image.src = image
+                Image.alt = ''
+                Head.append(Image)
+            } else {
+                Head.append(el('span', 'canvas-category__glyph', lucide(tab?.icon ?? 'clipboard', 18)))
+            }
+            Head.append(el('b'))
+            Head.lastChild.textContent = name
+            const Close = el('button', 'block-grid__close', lucide('x', 20))
+            Close.type = 'button'
+            Close.setAttribute('aria-label', 'Close')
+            Close.addEventListener('click', () => close())
+            Head.append(Close)
+            Grid.setAttribute('aria-label', name)
+
+            Body.replaceChildren()
+            if (!tab) {
+                Body.append(el('p', 'block-grid__empty'))
+                Body.lastChild.textContent =
+                    name === 'Clipboard'
+                        ? 'The clipboard is empty. Put a block on it from its ring: More, then Clipboard.'
+                        : 'None of these blocks fit there.'
+                return
+            }
+            lastTab = name
+            tab.items.forEach((item, index) => {
+                const Tile = el('button', 'block-grid__tile')
+                Tile.type = 'button'
+                Tile.style.setProperty('--delay', `${index * 20}ms`)
+                Tile.setAttribute('aria-label', nameOf(item.block))
+                Tile.title = nameOf(item.block)
+                Tile.append(picture(item.block))
+                Tile.addEventListener('click', () => pick(item.block))
+                Tile.addEventListener('pointerdown', (event) =>
+                    dragOut(event, Tile.querySelector('svg'), item.block),
+                )
+                Body.append(Tile)
+                // every block at the same size; a long one takes a whole row
+                const svg = Tile.querySelector('svg')
+                fitPicture(svg, 500, 110, 0.68)
+                Tile.classList.toggle('is-wide', Number(svg.getAttribute('width')) > 228)
+            })
+        }
+        showGridTab = show
+        show(start ?? tabs[0]?.name)
+    }
+
+    /** Opens the grid on a tab (a category, or the clipboard). */
+    const openGrid = (name, Button) => {
+        if (gridOpen()) {
+            // the open category again closes it; another switches to it
+            if (Button.classList.contains('is-open')) {
+                close()
+            } else {
+                showGridTab?.(name)
+            }
             return
         }
-        wheel(tabs, (block) => {
+        blockGrid(tabsFor(null), (block) => {
             close()
             placeMiddle(block)
-        }, { start: name })
+        }, name)
         openedBy = Button
     }
     const fillColumn = () => {
@@ -2094,12 +2199,12 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             Image.src = icon ?? ''
             Image.alt = ''
             const Button = columnButton(category.name, category.colour, Image, () =>
-                openWheel(category.name, Button),
+                openGrid(category.name, Button),
             )
         }
         Column.append(el('hr'))
         const Clip = columnButton('Clipboard', CLIPBOARD_COLOUR, el('span', 'canvas-category__glyph', lucide('clipboard', 20)), () =>
-            openWheel('Clipboard', Clip),
+            openGrid('Clipboard', Clip),
         )
         // a note on its own, in the middle of the canvas on screen
         columnButton('Note', NOTE_COLOUR, el('span', 'canvas-category__glyph', lucide('note', 20)), () => {
