@@ -47,6 +47,7 @@ import { devicesButton } from '../mods/devicesDialog'
 import { addNote, startNotes } from '../mods/notes'
 import { createClickModes } from '../mods/clickModes'
 import { startRadialMenu } from '../mods/radialMenu'
+import { startBlockSounds } from '../mods/blockSounds'
 import { openDevicesEvent, syncToolboxDevices } from '../mods/deviceField'
 import { lintBlocks } from '../mods/blockLinter'
 import { numberShadowTypes } from '../libraries/engine'
@@ -338,6 +339,8 @@ export default (
                     return false
                 }
                 if (!view) {
+                    // Blockly's click and delete sounds every time (blockSounds.js)
+                    if (sounds) blocklyInstance.cleanupCallbacks.push(startBlockSounds(blocklyInstance.workspace))
                     startMultiselect(blocklyInstance)
                     blocklyInstance.cleanupCallbacks.push(clickModes.start())
                     // the simplified menu's round menu (no toolbox then)
