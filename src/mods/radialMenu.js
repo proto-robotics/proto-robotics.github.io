@@ -2116,7 +2116,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Canvas.append(Menu)
         const Grid = Menu
 
+        /** The tab shown, for the arrows. */
+        let current = null
         const show = (name) => {
+            current = name
             const tab = tabs.find((each) => each.name === name)
             const look = categories().find((each) => each.name === name)
             Grid.style.setProperty('--colour', tab?.colour ?? look?.colour ?? RING_COLOUR)
@@ -2135,6 +2138,19 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             }
             Head.append(el('b'))
             Head.lastChild.textContent = name
+            // the category before and after (as the arrow keys), round the ends
+            for (const [way, icon, label] of [
+                [-1, 'up', 'Category before'],
+                [1, 'down', 'Category after'],
+            ]) {
+                const Step = el('button', 'block-grid__close block-grid__step', lucide(icon, 20))
+                Step.type = 'button'
+                Step.title = label
+                Step.setAttribute('aria-label', label)
+                Step.disabled = tabs.length < 2 && Boolean(tab)
+                Step.addEventListener('click', () => step(current, way))
+                Head.append(Step)
+            }
             const Close = el('button', 'block-grid__close', lucide('x', 20))
             Close.type = 'button'
             Close.setAttribute('aria-label', 'Close')
@@ -2168,7 +2184,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 fitPicture(Tile.querySelector('svg'), 480, 110, 0.68)
             })
         }
+        const step = (from, way) => {
+            const at = tabs.findIndex((each) => each.name === from)
+            const next = at < 0 ? (way > 0 ? 0 : tabs.length - 1) : (at + way + tabs.length) % tabs.length
+            if (tabs[next]) show(tabs[next].name)
+        }
         showGridTab = show
+        turnPage = (way) => step(current, way)
         show(start ?? tabs[0]?.name)
     }
 

@@ -2907,7 +2907,8 @@
 
     /* on: everything but the switch goes */
     /* on: the bar keeps the project name, File and Send to Brain; the
-       canvas keeps the Code and Issues drawers and the trash. The rest is
+       canvas keeps the Code and Issues drawers (Delete is in a block's
+       ring, so the trash goes too). The rest is
        in the round menus (radialMenu.js). The cheatsheet shows when Help
        opens it. */
     body.simplified nav.site-nav > :not(.site-nav__pinned, .site-nav__controls),
@@ -2919,6 +2920,7 @@
     body.simplified #toolbox-drawer-tab,
     body.simplified cheatsheet-drawer:not(.open),
     body.simplified .zoomToFit,
+    body.simplified .blocklyTrash,
     body.simplified .blocklyZoom,
     body.simplified .blocklyMultiselect,
     body.simplified .blocklyBackpack {
@@ -3128,6 +3130,16 @@
         cursor: pointer;
     }
 
+    .block-grid .block-grid__step {
+        background: color-mix(in srgb, var(--colour) 12%, #fff);
+        color: color-mix(in srgb, var(--colour) 80%, #000);
+    }
+
+    .block-grid .block-grid__step:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+
     .block-grid .block-grid__close:hover {
         background: var(--line);
         color: var(--text);
@@ -3169,7 +3181,7 @@
     }
 
     .canvas-tidy-button {
-        right: 162px;
+        right: 94px;
         bottom: 28px;
         width: 54px;
         height: 54px;
@@ -3177,7 +3189,7 @@
     }
 
     .canvas-view-button {
-        right: 96px;
+        right: 28px;
         bottom: 28px;
         width: 54px;
         height: 54px;
