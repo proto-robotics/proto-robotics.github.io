@@ -367,3 +367,60 @@ export const setMosaicPictures = () => {
     root.style.setProperty('--mosaic-warm-tall', mosaicPicture({ ...warm, cols: 9, rows: 6, turned: true }))
     root.style.setProperty('--mosaic-cool-tall', mosaicPicture({ ...cool, cols: 9, rows: 6, turned: true }))
 }
+
+/* ---------- a mosaic in one colour ---------- */
+
+/** `#rrggbb` as [hue 0-360, saturation 0-1, lightness 0-1]. */
+const toHsl = (hex) => {
+    const value = parseInt(hex.replace('#', '').slice(0, 6), 16)
+    const r = ((value >> 16) & 255) / 255
+    const g = ((value >> 8) & 255) / 255
+    const b = (value & 255) / 255
+    const max = Math.max(r, g, b)
+    const min = Math.min(r, g, b)
+    const l = (max + min) / 2
+    if (max === min) return [0, 0, l]
+    const d = max - min
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+    return [h * 60, s, l]
+}
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
+
+/**
+ * Shades of one colour, each a little off it at random (hue, strength and
+ * lightness), so a mosaic in them reads as that colour, not flat.
+ * @param {string} colour `#rrggbb`.
+ * @returns {{colors: string[], weights: number[]}} A palette.
+ */
+export const shadesOf = (colour, count = 9) => {
+    const [h, s, l] = toHsl(colour)
+    const colors = []
+    for (let i = 0; i < count; i++) {
+        const hue = (h + (hash(91, i, 1, 0) - 0.5) * 26 + 360) % 360
+        const strength = clamp(s + (hash(91, i, 2, 0) - 0.5) * 0.3, 0.15, 1)
+        const light = clamp(l + (hash(91, i, 3, 0) - 0.5) * 0.3, 0.25, 0.85)
+        colors.push(`hsl(${hue.toFixed(0)} ${(strength * 100).toFixed(0)}% ${(light * 100).toFixed(0)}%)`)
+    }
+    return { colors, weights: colors.map(() => 1) }
+}
+
+const pictureCache = new Map()
+
+/**
+ * The two corner pictures for a panel in one colour (left and right, as
+ * the top bar's), as CSS `url(...)` values, made once per colour.
+ * @param {string} colour `#rrggbb`.
+ * @returns {{left: string, right: string}}
+ */
+export const mosaicPicturesIn = (colour) => {
+    if (!pictureCache.has(colour)) {
+        const palette = shadesOf(colour)
+        pictureCache.set(colour, {
+            left: mosaicPicture({ side: 'left', seed: 77, palette, cols: 14, rows: 4 }),
+            right: mosaicPicture({ side: 'right', seed: 42, palette, cols: 12, rows: 4 }),
+        })
+    }
+    return pictureCache.get(colour)
+}

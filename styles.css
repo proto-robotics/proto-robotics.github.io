@@ -71,12 +71,16 @@
     }
 
     /* a panel with the top bar's mosaics in its top corners, faint, fading
-       to white downward as the bar's do (mosaicHelper.js) */
-    html {
+       to white downward as the bar's do (mosaicHelper.js; the block
+       panel's in shades of its category's colour, radialMenu.js). Set on
+       each panel, so a panel's own pictures are the ones it uses. */
+    .block-grid__panel,
+    dialog.popup-dialog.devices-dialog {
         --panel-mosaic:
             linear-gradient(180deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.55) 45px, #fff 85px),
-            var(--mosaic-warm, none) left top / auto 80px no-repeat,
-            var(--mosaic-cool, none) right top / auto 80px no-repeat,
+            /* (each in its own half, smaller on a narrow panel) */
+            var(--mosaic-warm, none) left top / min(280px, 50%) auto no-repeat,
+            var(--mosaic-cool, none) right top / min(240px, 50%) auto no-repeat,
             #fff;
     }
 
