@@ -2923,119 +2923,307 @@
     }
 }
 
-/* ---------- the round menu ----------
-   The simplified menu's canvas menu (mods/radialMenu.js): a ring of round
-   buttons around a middle one, a ring of blocks, a ripple where the canvas
-   was clicked, and a ring pulsing around a clicked block. */
+/* ---------- the block wheel ----------
+   The simplified menu's canvas menu (mods/radialMenu.js): tabs across the
+   top, a wheel of eight wedges with a hub, the page before and after as
+   small wheels at the sides, a ripple where the canvas was clicked, and a
+   ring pulsing around a clicked block. */
 @layer layout {
-    .radial-menu {
+    .wheel-menu {
         position: absolute;
+        inset: 0;
         z-index: 40;
-        width: 0;
-        height: 0;
+        --colour: var(--red);
+        animation: wheel-fade 160ms ease-out;
     }
 
-    .radial-middle,
-    .radial-item {
+    .wheel-backdrop {
         position: absolute;
-        left: 0;
-        top: 0;
-        padding: 0;
-        border: none;
-        background: none;
-        box-shadow: none;
+        inset: 0;
+        background: rgba(33, 36, 44, 0.28);
     }
 
-    .radial-middle {
-        display: grid;
-        place-items: center;
-        width: 40px;
-        height: 40px;
-        translate: -50% -50%;
-        border-radius: 50%;
-        border: 1px solid var(--line);
-        background: #fff;
-        color: var(--text-muted);
-        box-shadow: var(--edge), var(--halo);
-        animation: radial-pop 160ms ease-out;
+    .wheel-stage {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
     }
 
-    .radial-item {
+    .wheel-stage > * {
+        pointer-events: auto;
+    }
+
+    /* ---- tabs ---- */
+
+    .wheel-tabs {
+        position: absolute;
+        top: 14px;
+        left: 50%;
+        translate: -50% 0;
         display: flex;
-        flex-direction: column;
         align-items: center;
-        gap: 4px;
-        translate: calc(-50% + var(--x)) calc(-28px + var(--y));
-        animation: radial-out 200ms ease-out var(--delay) backwards;
+        gap: 10px;
+        max-width: calc(100% - 80px);
+        overflow-x: auto;
+        padding: 2px 4px 14px;
+        scrollbar-width: none;
     }
 
-    .radial-bubble {
-        display: grid;
-        place-items: center;
-        width: 52px;
-        height: 52px;
-        border-radius: 50%;
-        border: 2px solid #fff;
-        background: var(--colour, var(--red));
+    .wheel-tab {
+        position: relative;
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 46px;
+        min-width: 46px;
+        padding: 0;
+        border: 3px solid #fff;
+        border-radius: 999px;
+        background: var(--colour);
         color: #fff;
-        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.18), var(--halo);
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.25);
+        cursor: pointer;
         transition: scale 120ms ease;
     }
 
-    .radial-bubble img {
-        width: 40px;
-        height: 40px;
+    .wheel-tab > img,
+    .wheel-tab-glyph {
+        display: grid;
+        place-items: center;
+        margin: auto;
+        border-radius: 50%;
     }
 
-    .radial-item:hover .radial-bubble,
-    .radial-item.radial-hover .radial-bubble,
-    .radial-item:focus-visible .radial-bubble {
+    .wheel-tab:not(.is-open):hover {
         scale: 1.1;
     }
 
-    .radial-label {
-        padding: 1px 8px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.95);
-        box-shadow: var(--halo);
+    .wheel-tab.is-open {
+        padding: 0 26px 0 6px;
+        min-width: 200px;
+    }
+
+    .wheel-tab.is-open > img,
+    .wheel-tab.is-open > .wheel-tab-glyph {
+        margin: 0;
+    }
+
+    .wheel-tab-name {
+        flex: 1;
+        font-size: 17px;
+        font-weight: 800;
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    .wheel-dots {
+        position: absolute;
+        left: 50%;
+        bottom: -14px;
+        translate: -50% 0;
+        display: flex;
+        gap: 5px;
+    }
+
+    .wheel-dots i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.6);
+    }
+
+    .wheel-dots i.is-on {
+        background: #fff;
+        scale: 1.3;
+    }
+
+    .wheel-close {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 3px solid #fff;
+        border-radius: 10px;
+        background: #4a4f5a;
+        color: #fff;
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.3);
+        cursor: pointer;
+    }
+
+    /* ---- the wheels ---- */
+
+    .wheel {
+        position: absolute;
+        translate: -50% -50%;
+        border-radius: 50%;
+        animation: wheel-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+
+    .wheel-disc {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        filter: drop-shadow(0 6px 14px rgba(33, 36, 44, 0.25));
+    }
+
+    .wheel-rim {
+        fill: color-mix(in srgb, var(--colour) 82%, #000);
+        stroke: #fff;
+        stroke-width: 3;
+    }
+
+    .wheel-wedge {
+        fill: color-mix(in srgb, var(--colour) 72%, #fff);
+        stroke: color-mix(in srgb, var(--colour) 40%, #fff);
+        stroke-width: 2;
+        cursor: pointer;
+        transition: fill 100ms ease;
+    }
+
+    .wheel-wedge.is-empty {
+        fill: color-mix(in srgb, var(--colour) 55%, #fff);
+        cursor: default;
+    }
+
+    .wheel-wedge.is-hover {
+        fill: color-mix(in srgb, var(--colour) 30%, #fff);
+    }
+
+    .wheel-tile {
+        position: absolute;
+        translate: -50% -50%;
+        display: grid;
+        place-items: center;
+        padding: 4px;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.2);
+        cursor: pointer;
+        animation: wheel-tile-in 200ms ease-out var(--delay) backwards;
+        transition: scale 100ms ease;
+    }
+
+    .wheel-tile:hover,
+    .wheel-tile:focus-visible {
+        scale: 1.08;
+        outline: 3px solid var(--colour);
+    }
+
+    .wheel-tile--action {
+        gap: 2px;
+        min-width: 58px;
+        padding: 6px 8px;
+        color: var(--colour);
+    }
+
+    .wheel-tile--action small {
         color: var(--text);
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 700;
         white-space: nowrap;
     }
 
-    /* a category's blocks, in a ring (see list in radialMenu.js) */
-    .radial-blocks .radial-middle {
-        border-color: var(--colour);
-        color: var(--colour);
-    }
-
-    .radial-block {
+    .wheel-hub {
         position: absolute;
-        left: 0;
-        top: 0;
-        padding: 3px;
-        border: 2px solid transparent;
-        border-radius: 10px;
-        background: rgba(255, 255, 255, 0.92);
-        box-shadow: var(--halo);
-        translate: var(--x) var(--y);
-        animation: radial-block-out 220ms ease-out var(--delay) backwards;
+        left: 50%;
+        top: 50%;
+        translate: -50% -50%;
+        display: grid;
+        place-items: center;
+        border: 5px solid color-mix(in srgb, var(--colour) 82%, #000);
+        border-radius: 50%;
+        background: #fff;
+        color: var(--colour);
+        box-shadow: inset 0 -4px 0 rgba(33, 36, 44, 0.08);
+        pointer-events: none;
+        overflow: hidden;
     }
 
-    .radial-block:hover,
-    .radial-block.radial-hover,
-    .radial-block:focus-visible {
-        border-color: var(--colour);
-        scale: 1.04;
+    .wheel-hub > img {
+        border-radius: 50%;
     }
 
-    @keyframes radial-block-out {
-        from {
-            opacity: 0;
-            translate: -50% -50%;
-            scale: 0.4;
-        }
+    /* the name of what is under the pointer, over the hub */
+    .wheel-name {
+        position: absolute;
+        left: 50%;
+        top: 32%;
+        translate: -50% -100%;
+        max-width: 260px;
+        width: max-content;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: #2b2f38;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.3;
+        text-align: center;
+        pointer-events: none;
+        z-index: 1;
+    }
+
+    .wheel-name[hidden] {
+        display: none;
+    }
+
+    /* the page before and after: a small wheel with an arrow in the hub */
+    .wheel-side {
+        position: absolute;
+        translate: -50% -50%;
+        padding: 0;
+        border: none;
+        background: none;
+        box-shadow: none;
+        cursor: pointer;
+    }
+
+    .wheel-side .wheel {
+        position: relative;
+        translate: none;
+        opacity: 0.9;
+        pointer-events: none;
+        animation: none;
+        transition: scale 120ms ease;
+    }
+
+    .wheel-side:hover .wheel {
+        scale: 1.05;
+        opacity: 1;
+    }
+
+    .wheel-side .wheel-tile {
+        padding: 2px;
+        border-radius: 5px;
+        animation: none;
+    }
+
+    .wheel-arrow {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        translate: -50% -50%;
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        border: 3px solid color-mix(in srgb, var(--colour) 82%, #000);
+        border-radius: 50%;
+        background: #fff;
+        color: #2b2f38;
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.25);
+    }
+
+    .wheel-side.is-compact .wheel-arrow {
+        position: static;
+        translate: none;
     }
 
     .radial-block-picture,
@@ -3069,17 +3257,24 @@
         animation: block-pulse 550ms ease-out forwards;
     }
 
-    @keyframes radial-pop {
+    @keyframes wheel-fade {
         from {
             opacity: 0;
-            scale: 0.6;
         }
     }
 
-    @keyframes radial-out {
+    @keyframes wheel-in {
         from {
             opacity: 0;
-            translate: -50% -28px;
+            scale: 0.85;
+            rotate: var(--turn, 0deg);
+        }
+    }
+
+    @keyframes wheel-tile-in {
+        from {
+            opacity: 0;
+            scale: 0.5;
         }
     }
 
@@ -3107,9 +3302,9 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .radial-middle,
-        .radial-item,
-        .radial-block {
+        .wheel-menu,
+        .wheel,
+        .wheel-tile {
             animation: none;
         }
     }

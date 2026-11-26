@@ -1,14 +1,21 @@
 /*
  * The simplified menu's canvas: no toolbox, no block list. A click on the
- * empty canvas, or on a block, opens a round menu where it was clicked:
+ * empty canvas, or on a block, opens the block wheel over the canvas:
  *
- *   plus    the categories, then that category's blocks. On the canvas,
- *           a block goes where the click was; on a block, only blocks
- *           that fit it are offered (in a slot, inside it, or after it,
- *           where a dragged block would show its ghost), and the block
- *           goes there.
- *   wrench  other changes: undo, redo, tidy up, a note; for a block,
- *           copy, turn off or on, delete.
+ *   tabs     across the top, one per category and a Change tab. The open
+ *            one is a pill with its name, with a dot per page under it.
+ *   wheel    in the middle, eight wedges, one block in each. The hub
+ *            shows the block under the pointer, bigger, with its name.
+ *            A click puts the block where the canvas was clicked; a drag
+ *            takes it out like from the toolbox.
+ *   sides    the page before and the page after, as small wheels: a
+ *            category with more than eight blocks runs on to a second
+ *            page, and past the last page comes the next category.
+ *
+ * On a block, only blocks that fit it are offered (in a slot, inside it,
+ * or after it, where a dragged block would show its ghost), and the block
+ * goes there. Change holds undo, redo, tidy up and a note on the canvas;
+ * copy, turn off or on, and delete on a block.
  *
  * A ripple shows where the canvas was clicked; a ring pulses around a
  * clicked block. Only while the page has the `simplified` class (see
@@ -18,7 +25,6 @@
 import * as Blockly from 'blockly'
 
 import { categoryLooks, loopBlockTypes, stepBlockTypes } from '../libraries/engine'
-import { showToast } from '../helpers/toastHelper'
 import { toggleBlockDisabled } from './clickModes'
 import { addNote } from './notes'
 import { insideLoop } from './stepBlocks'
@@ -27,9 +33,9 @@ import { insideLoop } from './stepBlocks'
 
 const LUCIDE = {
     wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
     x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-    back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    left: '<path d="m15 18-6-6 6-6"/>',
+    right: '<path d="m9 18 6-6-6-6"/>',
     undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
     redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>',
     tidy: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
@@ -40,8 +46,8 @@ const LUCIDE = {
 }
 
 /** @param {keyof LUCIDE} name */
-const lucide = (name) =>
-    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" ' +
+const lucide = (name, size = 22) =>
+    `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" ` +
     'stroke="currentColor" stroke-width="2.25" stroke-linecap="round" ' +
     `stroke-linejoin="round" aria-hidden="true">${LUCIDE[name]}</svg>`
 
@@ -56,8 +62,16 @@ const el = (tagName, className, html) => {
     return node
 }
 
-/** How big a block's picture is in the list, against the canvas at 1. */
-const PICTURE_SCALE = 0.65
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+/** Wedges on a wheel; a category with more blocks has more pages. */
+const SLOTS = 8
+
+/** The Change tab's colour: a grey, so it reads as no category. */
+const CHANGE_COLOUR = '#6B7280'
+
+/** The tab the wheel last showed, opened again next time if offered. */
+let lastTab = null
 
 // ---- what fits where --------------------------------------------------------
 
@@ -131,10 +145,28 @@ const fitOn = (target, block) => {
     return null
 }
 
+/** A block's words, for its name over the hub and for screen readers. */
+const blockName = (block) =>
+    block
+        .toString()
+        // the help mark at the end reads as its alt text
+        .replace(/\s*(\?|Info)\s*$/, '')
+        .replace(/\s+/g, ' ')
+
+/** A wedge of a ring, from angle a0 to a1 (radians), as an SVG path. */
+const wedgePath = (inner, outer, a0, a1) => {
+    const at = (r, a) => `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`
+    return (
+        `M ${at(inner, a0)} L ${at(outer, a0)} ` +
+        `A ${outer} ${outer} 0 0 1 ${at(outer, a1)} ` +
+        `L ${at(inner, a1)} A ${inner} ${inner} 0 0 0 ${at(inner, a0)} Z`
+    )
+}
+
 // ---- the menu ---------------------------------------------------------------
 
 /**
- * Starts the round menu on a workspace.
+ * Starts the block wheel on a workspace.
  * @param {Blockly.WorkspaceSvg} workspace
  * @param {HTMLElement} Canvas The element around the canvas (positioned).
  * @returns {() => void} Stops it.
@@ -203,8 +235,8 @@ export const startRadialMenu = (workspace, Canvas) => {
 
     /** Where the canvas was last pressed, in the page. */
     let press = { x: 0, y: 0 }
-    // (a press inside the menu keeps it: each ring opens, and a block
-    // lands, where the canvas was clicked)
+    // (a press inside the menu keeps it: a block lands where the canvas
+    // was clicked)
     const onPress = (event) => {
         if (Menu?.contains(event.target)) {
             return
@@ -215,13 +247,22 @@ export const startRadialMenu = (workspace, Canvas) => {
     Canvas.addEventListener('pointerdown', onPress, true)
 
     let Menu = null
+    /** Moves between pages from the keyboard while the wheel is open. */
+    let turnPage = null
     const close = () => {
         Menu?.remove()
         Menu = null
+        turnPage = null
     }
     const onKey = (event) => {
+        if (!Menu) {
+            return
+        }
         if (event.key === 'Escape') {
             close()
+        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault()
+            turnPage?.(event.key === 'ArrowLeft' ? -1 : 1)
         }
     }
     document.addEventListener('keydown', onKey)
@@ -256,191 +297,6 @@ export const startRadialMenu = (workspace, Canvas) => {
         Canvas.append(Pulse)
     }
 
-    // ---- press and slide ----
-    //
-    // Past the first ring, a press can carry on: hold on Add Block (or
-    // the wrench, or a category) and the next ring opens at once; slide
-    // onto a category and it opens after a moment; let go on a block or
-    // an action and it is picked. A plain click works as before.
-
-    /** How long the pointer rests on a ring-opening button to open it. */
-    const DWELL = 180
-    /** How far the pointer moves after a ring opens before it counts. */
-    const SETTLE = 12
-
-    /** Whether a press that opened a ring is still held. */
-    let holding = false
-    /** The button that press was on (its own release is no pick). */
-    let heldFrom = null
-    /** Where the pointer is, in the page. */
-    let pointer = { x: 0, y: 0 }
-    /** Where it was when the last ring opened, and whether it has left. */
-    let settledFrom = { x: 0, y: 0 }
-    let settled = true
-    let hovered = null
-    let dwellTimer = 0
-    /** A pick made on release; the click that may follow is no second one. */
-    let pickedAt = 0
-
-    /**
-     * Makes a menu button work by click, and by press and slide: one that
-     * opens another ring (`opens`) does so as soon as it is pressed, and
-     * the press stays held for the next ring.
-     * @param {HTMLElement} Button
-     * @param {() => void} act
-     * @param {boolean} [opens]
-     */
-    const wire = (Button, act, opens = false) => {
-        Button.dataset.radial = opens ? 'opens' : 'pick'
-        Button.radialAct = act
-        Button.addEventListener('click', () => {
-            if (Date.now() - pickedAt > 300) {
-                act()
-            }
-        })
-        if (opens) {
-            Button.addEventListener('pointerdown', (event) => {
-                if (event.button !== 0) {
-                    return
-                }
-                event.preventDefault()
-                holding = true
-                heldFrom = Button
-                pickedAt = Date.now() // its own click is not another
-                act()
-            })
-        }
-    }
-
-    /** A ring just opened: what is under a held pointer does not count yet. */
-    const armUnderPointer = () => {
-        settledFrom = { ...pointer }
-        settled = !holding
-    }
-
-    const buttonAt = ({ x, y }) =>
-        document
-            .elementFromPoint(x, y)
-            ?.closest?.('.radial-menu [data-radial]') ?? null
-
-    const hover = (Button) => {
-        if (Button === hovered) {
-            return
-        }
-        hovered?.classList.remove('radial-hover')
-        clearTimeout(dwellTimer)
-        hovered = Button
-        Button?.classList.add('radial-hover')
-        if (Button?.dataset.radial === 'opens') {
-            dwellTimer = setTimeout(() => {
-                if (holding && hovered === Button && Button.isConnected) {
-                    hover(null)
-                    heldFrom = Button
-                    Button.radialAct()
-                }
-            }, DWELL)
-        }
-    }
-
-    const onSlide = (event) => {
-        pointer = { x: event.clientX, y: event.clientY }
-        if (!holding) {
-            return
-        }
-        if (!(event.buttons & 1)) {
-            holding = false
-            hover(null)
-            return
-        }
-        if (
-            !settled &&
-            Math.hypot(pointer.x - settledFrom.x, pointer.y - settledFrom.y) >=
-                SETTLE
-        ) {
-            settled = true
-        }
-        hover(settled ? buttonAt(pointer) : null)
-    }
-
-    const onLetGo = (event) => {
-        if (!holding) {
-            return
-        }
-        holding = false
-        hover(null)
-        const Button = buttonAt({ x: event.clientX, y: event.clientY })
-        if (
-            settled &&
-            Button &&
-            Button !== heldFrom &&
-            Button.dataset.radial === 'pick'
-        ) {
-            pickedAt = Date.now()
-            Button.radialAct()
-        }
-    }
-    document.addEventListener('pointermove', onSlide, true)
-    document.addEventListener('pointerup', onLetGo, true)
-
-    /**
-     * Opens the menu at the press, showing a ring of buttons around a
-     * middle one.
-     * @param {{icon?: string, image?: string, label: string,
-     *     colour?: string, act: () => void, opens?: boolean}[]} items
-     *     `opens` marks one that opens another ring (see wire).
-     * @param {{icon: string, label: string, act: () => void}} middle
-     */
-    const ring = (items, middle) => {
-        close()
-        Menu = el('div', 'radial-menu')
-        const step = Math.min(360 / items.length, 60)
-        const radius = Math.max(76, 84 / ((step * Math.PI) / 180))
-        const box = Canvas.getBoundingClientRect()
-        const reach = radius + 48
-        const { x, y } = local(press)
-        const cx = Math.min(Math.max(x, reach), box.width - reach)
-        const cy = Math.min(Math.max(y, reach), box.height - reach)
-        Menu.style.left = `${cx}px`
-        Menu.style.top = `${cy}px`
-
-        const Middle = el('button', 'radial-middle', lucide(middle.icon))
-        Middle.type = 'button'
-        Middle.title = middle.label
-        Middle.setAttribute('aria-label', middle.label)
-        wire(Middle, middle.act)
-        Menu.append(Middle)
-
-        const start = -90 - (step * (items.length - 1)) / 2
-        items.forEach((item, index) => {
-            const angle = ((start + step * index) * Math.PI) / 180
-            const Item = el('button', 'radial-item')
-            Item.type = 'button'
-            Item.style.setProperty('--x', `${Math.cos(angle) * radius}px`)
-            Item.style.setProperty('--y', `${Math.sin(angle) * radius}px`)
-            Item.style.setProperty('--delay', `${index * 25}ms`)
-            const Bubble = el(
-                'span',
-                'radial-bubble',
-                item.icon ? lucide(item.icon) : '',
-            )
-            if (item.image) {
-                const Image = el('img')
-                Image.src = item.image
-                Image.alt = ''
-                Bubble.append(Image)
-            }
-            if (item.colour) {
-                Bubble.style.setProperty('--colour', item.colour)
-            }
-            Item.append(Bubble, el('span', 'radial-label'))
-            Item.lastChild.textContent = item.label
-            wire(Item, item.act, item.opens)
-            Menu.append(Item)
-        })
-        Canvas.append(Menu)
-        armUnderPointer()
-    }
-
     /**
      * A picture of a block from the (hidden) block list: a copy of its
      * drawing, in a wrapper with the canvas's renderer and theme classes so
@@ -451,7 +307,7 @@ export const startRadialMenu = (workspace, Canvas) => {
      * @returns {HTMLElement}
      */
     const picture = (block) => {
-        const svg = document.createElementNS(Blockly.utils.dom.SVG_NS, 'svg')
+        const svg = document.createElementNS(SVG_NS, 'svg')
         const copy = block.getSvgRoot().cloneNode(true)
         copy.removeAttribute('transform')
         copy.classList.remove('blocklySelected')
@@ -474,124 +330,23 @@ export const startRadialMenu = (workspace, Canvas) => {
 
     /**
      * Sizes a picture to its drawing (Blockly's own width leaves out the
-     * arms of a C-shaped block), with a little room for the edges.
+     * arms of a C-shaped block), with a little room for the edges, as big
+     * as fits in width by height but never past `most` times the canvas.
      * @param {SVGSVGElement} svg A picture's svg, on the page.
      */
-    const fitPicture = (svg) => {
+    const fitPicture = (svg, width, height, most) => {
         // the outline: the group's own box counts parts Blockly keeps hidden
         const shape =
             svg.querySelector(':scope > g > .blocklyPath') ?? svg.firstElementChild
-        const { x, y, width, height } = shape.getBBox()
-        const box = [x - 2, y - 2, width + 4, height + 4]
+        const bbox = shape.getBBox()
+        const box = [bbox.x - 2, bbox.y - 2, bbox.width + 4, bbox.height + 4]
+        const scale = Math.min(width / box[2], height / box[3], most)
         svg.setAttribute('viewBox', box.join(' '))
-        svg.setAttribute('width', String(box[2] * PICTURE_SCALE))
-        svg.setAttribute('height', String(box[3] * PICTURE_SCALE))
+        svg.setAttribute('width', String(box[2] * scale))
+        svg.setAttribute('height', String(box[3] * scale))
     }
 
-    /**
-     * A category's blocks in a ring around the middle (Back), each with
-     * its near edge on a circle just big enough that none overlap. They
-     * fly out from the middle.
-     */
-    const list = (category, blocks, onBack, onPick) => {
-        close()
-        Menu = el('div', 'radial-menu radial-blocks')
-        Menu.style.setProperty('--colour', category.colour)
-
-        const Middle = el('button', 'radial-middle', lucide('back'))
-        Middle.type = 'button'
-        Middle.title = `Back (${category.name})`
-        Middle.setAttribute('aria-label', 'Back')
-        wire(Middle, onBack)
-        Menu.append(Middle)
-
-        const Items = blocks.map((block, index) => {
-            const Item = el('button', 'radial-block')
-            Item.type = 'button'
-            Item.setAttribute(
-                'aria-label',
-                block
-                    .toString()
-                    // the help mark at the end reads as its alt text
-                    .replace(/\s*(\?|Info)\s*$/, '')
-                    .replace(/\s+/g, ' '),
-            )
-            Item.style.setProperty('--delay', `${index * 25}ms`)
-            Item.append(picture(block))
-            wire(Item, () => onPick(block))
-            Item.addEventListener('pointerdown', (event) =>
-                dragOut(event, Item, block),
-            )
-            Menu.append(Item)
-            return Item
-        })
-        Canvas.append(Menu)
-        Menu.querySelectorAll('.radial-block-picture svg').forEach(fitPicture)
-
-        // evenly round the middle from the top, clockwise; each block sits
-        // with its near edge on the circle, and the circle grows until no
-        // two blocks overlap
-        const GAP = 6
-        const CLEAR = 34 // past the middle button
-        const sizes = Items.map((Item) => [Item.offsetWidth, Item.offsetHeight])
-        const layout = (radius) =>
-            Items.map((Item, index) => {
-                const angle =
-                    -Math.PI / 2 + (2 * Math.PI * index) / Items.length
-                const dx = Math.cos(angle)
-                const dy = Math.sin(angle)
-                const [width, height] = sizes[index]
-                // from the block's centre to its edge, toward the middle
-                const edge = Math.min(
-                    Math.abs(dx) > 1e-6 ? width / 2 / Math.abs(dx) : Infinity,
-                    Math.abs(dy) > 1e-6 ? height / 2 / Math.abs(dy) : Infinity,
-                )
-                const away = radius + edge
-                return {
-                    Item,
-                    left: dx * away - width / 2,
-                    top: dy * away - height / 2,
-                    width,
-                    height,
-                }
-            })
-        const overlaps = (spots) =>
-            spots.some((a, i) =>
-                spots.some(
-                    (b, j) =>
-                        j > i &&
-                        a.left < b.left + b.width + GAP &&
-                        b.left < a.left + a.width + GAP &&
-                        a.top < b.top + b.height + GAP &&
-                        b.top < a.top + a.height + GAP,
-                ),
-            )
-        let radius = CLEAR
-        let spots = layout(radius)
-        while (overlaps(spots) && radius < 600) {
-            radius += 6
-            spots = layout(radius)
-        }
-
-        // the whole ring kept on the canvas
-        const box = Canvas.getBoundingClientRect()
-        const minX = Math.min(-CLEAR, ...spots.map((s) => s.left))
-        const maxX = Math.max(CLEAR, ...spots.map((s) => s.left + s.width))
-        const minY = Math.min(-CLEAR, ...spots.map((s) => s.top))
-        const maxY = Math.max(CLEAR, ...spots.map((s) => s.top + s.height))
-        const { x, y } = local(press)
-        const fit = (at, low, high, size) =>
-            Math.min(Math.max(at, 8 - low), size - 8 - high)
-        Menu.style.left = `${fit(x, minX, maxX, box.width)}px`
-        Menu.style.top = `${fit(y, minY, maxY, box.height)}px`
-        for (const { Item, left, top } of spots) {
-            Item.style.setProperty('--x', `${left}px`)
-            Item.style.setProperty('--y', `${top}px`)
-        }
-        armUnderPointer()
-    }
-
-    // ---- what the buttons do ----
+    // ---- what the wedges do ----
 
     /** Puts a copy of a toolbox block on the canvas, at the press or on a block. */
     const place = (source, target) => {
@@ -608,7 +363,6 @@ export const startRadialMenu = (workspace, Canvas) => {
                 const fit = fitOn(target, block)
                 if (!fit) {
                     block.dispose(false)
-                    showToast('error', "That block can't go there")
                     return
                 }
                 fit[0].connect(fit[1])
@@ -627,20 +381,19 @@ export const startRadialMenu = (workspace, Canvas) => {
     }
 
     /**
-     * A block in the ring can be dragged out as from the toolbox: once the
-     * press moves, the block is made on the canvas under the pointer
+     * A block on the wheel can be dragged out as from the toolbox: once
+     * the press moves, the block is made on the canvas under the pointer
      * (held at the same spot it was taken by) and Blockly drags it, ghost
      * and all. A press that does not move stays a click.
-     * @param {PointerEvent} down The press on the block's button.
-     * @param {HTMLElement} Item The button.
+     * @param {PointerEvent} down The press on the block's wedge.
+     * @param {SVGSVGElement} svg The block's picture on the wheel.
      * @param {Blockly.BlockSvg} source The toolbox block it shows.
      */
-    const dragOut = (down, Item, source) => {
+    const dragOut = (down, svg, source) => {
         if (down.button !== 0) {
             return
         }
         down.preventDefault() // no text selection while dragging
-        const svg = Item.querySelector('svg')
         const onMove = (move) => {
             if (
                 Math.hypot(
@@ -651,15 +404,18 @@ export const startRadialMenu = (workspace, Canvas) => {
                 return
             }
             stop()
-            // where on the block it was taken, in its own units
+            // where on the block it was taken, in its own units, or its
+            // middle when the press was on the wedge around it
             const frame = svg.getBoundingClientRect()
             const [boxX, boxY, boxWidth, boxHeight] = svg
                 .getAttribute('viewBox')
                 .split(' ')
                 .map(Number)
+            const along = (at, start, size) =>
+                Math.min(Math.max((at - start) / size, 0.1), 0.9)
             const grab = {
-                x: boxX + ((down.clientX - frame.left) / frame.width) * boxWidth,
-                y: boxY + ((down.clientY - frame.top) / frame.height) * boxHeight,
+                x: boxX + along(down.clientX, frame.left, frame.width) * boxWidth,
+                y: boxY + along(down.clientY, frame.top, frame.height) * boxHeight,
             }
             close()
             const state = Blockly.serialization.blocks.save(source, {
@@ -702,152 +458,408 @@ export const startRadialMenu = (workspace, Canvas) => {
         document.addEventListener('pointerup', stop, true)
     }
 
-    const blocksMenu = (target, back) => {
-        const offered = categories()
-            .map((category) => ({
-                ...category,
-                blocks: target
-                    ? category.blocks.filter((block) => fitOn(target, block))
-                    : category.blocks,
-            }))
-            .filter((category) => category.blocks.length)
-        if (!offered.length) {
-            showToast('info', 'Nothing fits here', 'Try the block after it.')
-            return
-        }
-        const show = () =>
-            ring(
-                offered.map((category) => ({
-                    image: categoryLooks[category.name]?.icon ?? null,
-                    label: category.name,
-                    colour: category.colour,
-                    opens: true,
-                    act: () =>
-                        list(category, category.blocks, show, (block) => {
-                            close()
-                            place(block, target)
-                        }),
-                })),
-                { icon: 'back', label: 'Back', act: back },
-            )
-        show()
-    }
-
     const doThen = (act) => () => {
         close()
         act()
     }
 
-    const spaceMenu = () =>
-        ring(
-            [
-                {
-                    icon: 'wrench',
-                    label: 'Change',
-                    opens: true,
-                    act: () =>
-                        ring(
-                            [
-                                {
-                                    icon: 'undo',
-                                    label: 'Undo',
-                                    act: doThen(() => workspace.undo(false)),
-                                },
-                                {
-                                    icon: 'redo',
-                                    label: 'Redo',
-                                    act: doThen(() => workspace.undo(true)),
-                                },
-                                {
-                                    icon: 'tidy',
-                                    label: 'Tidy Up',
-                                    act: doThen(() => workspace.cleanUp()),
-                                },
-                                {
-                                    icon: 'note',
-                                    label: 'Note',
-                                    act: doThen(() => {
-                                        const note = addNote(workspace)
-                                        note.moveTo(
-                                            Blockly.utils.svgMath.screenToWsCoordinates(
-                                                workspace,
-                                                new Blockly.utils.Coordinate(
-                                                    press.x,
-                                                    press.y,
-                                                ),
-                                            ),
-                                        )
-                                        note.select?.()
-                                    }),
-                                },
-                            ],
-                            { icon: 'back', label: 'Back', act: spaceMenu },
-                        ),
-                },
-                {
-                    icon: 'plus',
-                    label: 'Add Block',
-                    opens: true,
-                    act: () => blocksMenu(null, spaceMenu),
-                },
-            ],
-            { icon: 'x', label: 'Close', act: close },
+    // ---- the wheel ----
+
+    /**
+     * Opens the wheel over the canvas.
+     * @param {{name: string, colour: string, image?: string, icon?: string,
+     *     items: ({block: Blockly.BlockSvg} | {icon: string, label: string,
+     *     act: () => void})[]}[]} tabs In order; Change last.
+     * @param {(block: Blockly.BlockSvg) => void} pick Puts a block.
+     */
+    const wheel = (tabs, pick) => {
+        close()
+        // each tab in pages of SLOTS, one after the other
+        const pages = tabs.flatMap((tab) => {
+            const count = Math.max(1, Math.ceil(tab.items.length / SLOTS))
+            return Array.from({ length: count }, (_, page) => ({
+                tab,
+                page,
+                count,
+                items: tab.items.slice(page * SLOTS, (page + 1) * SLOTS),
+            }))
+        })
+        let at = Math.max(
+            0,
+            pages.findIndex((page) => page.tab.name === lastTab),
         )
 
-    const blockMenu = (block) => {
-        const back = () => blockMenu(block)
-        const off = block.hasDisabledReason(Blockly.constants.MANUALLY_DISABLED)
-        ring(
-            [
-                {
-                    icon: 'wrench',
-                    label: 'Change',
-                    opens: true,
-                    act: () =>
-                        ring(
-                            [
-                                {
-                                    icon: 'copy',
-                                    label: 'Copy',
-                                    act: doThen(() => {
-                                        const copy = Blockly.clipboard.paste(
-                                            block.toCopyData(),
-                                            workspace,
-                                        )
-                                        if (copy) {
-                                            Blockly.common.setSelected(copy)
-                                            pulse(copy)
-                                        }
-                                    }),
-                                },
-                                {
-                                    icon: 'power',
-                                    label: off ? 'Turn On' : 'Turn Off',
-                                    act: doThen(() => toggleBlockDisabled(block)),
-                                },
-                                {
-                                    icon: 'trash',
-                                    label: 'Delete',
-                                    act: doThen(() => {
-                                        Blockly.Events.setGroup(true)
-                                        block.checkAndDelete()
-                                        Blockly.Events.setGroup(false)
-                                    }),
-                                },
-                            ],
-                            { icon: 'back', label: 'Back', act: back },
-                        ),
-                },
-                {
-                    icon: 'plus',
-                    label: 'Add Block',
-                    opens: true,
-                    act: () => blocksMenu(block, back),
-                },
-            ],
-            { icon: 'x', label: 'Close', act: close },
-        )
+        Menu = el('div', 'wheel-menu')
+        Menu.setAttribute('role', 'dialog')
+        Menu.setAttribute('aria-label', 'Blocks')
+        const Backdrop = el('div', 'wheel-backdrop')
+        Backdrop.addEventListener('click', close)
+        const Tabs = el('div', 'wheel-tabs')
+        const Close = el('button', 'wheel-close', lucide('x', 24))
+        Close.type = 'button'
+        Close.setAttribute('aria-label', 'Close')
+        Close.addEventListener('click', close)
+        const Stage = el('div', 'wheel-stage')
+        Menu.append(Backdrop, Stage, Tabs, Close)
+        Canvas.append(Menu)
+
+        /** The size of everything, from the canvas's size. */
+        const measure = () => {
+            const { width, height } = Canvas.getBoundingClientRect()
+            const top = 78
+            const radius = Math.max(
+                110,
+                Math.min(260, (height - top - 24) / 2, (width - 32) / 2),
+            )
+            return {
+                width,
+                height,
+                radius,
+                hub: radius * 0.36,
+                cx: width / 2,
+                cy: top + Math.max(radius, (height - top) / 2),
+            }
+        }
+
+        /** A tab's picture: its category icon, or a Lucide one. */
+        const tabIcon = (tab, size) => {
+            if (tab.image) {
+                const Image = el('img')
+                Image.src = tab.image
+                Image.alt = ''
+                Image.width = size
+                Image.height = size
+                return Image
+            }
+            const Icon = el('span', 'wheel-tab-glyph', lucide(tab.icon, size * 0.6))
+            Icon.style.width = Icon.style.height = `${size}px`
+            return Icon
+        }
+
+        /** The tabs and, under the open one, a dot per page. */
+        const drawTabs = () => {
+            const current = pages[at]
+            Tabs.replaceChildren()
+            for (const tab of tabs) {
+                const open = tab === current.tab
+                const Tab = el('button', open ? 'wheel-tab is-open' : 'wheel-tab')
+                Tab.type = 'button'
+                Tab.style.setProperty('--colour', tab.colour)
+                Tab.setAttribute('aria-label', tab.name)
+                Tab.setAttribute('aria-pressed', String(open))
+                Tab.append(tabIcon(tab, open ? 30 : 36))
+                if (open) {
+                    Tab.append(el('span', 'wheel-tab-name'))
+                    Tab.lastChild.textContent = tab.name
+                    if (current.count > 1) {
+                        const Dots = el('span', 'wheel-dots')
+                        for (let page = 0; page < current.count; page++) {
+                            Dots.append(
+                                el('i', page === current.page ? 'is-on' : ''),
+                            )
+                        }
+                        Tab.append(Dots)
+                    }
+                }
+                Tab.addEventListener('click', () =>
+                    go(pages.findIndex((page) => page.tab === tab)),
+                )
+                Tabs.append(Tab)
+            }
+        }
+
+        /**
+         * One wheel: wedges round a hub, a white tile in each. The big one
+         * lists the page's blocks; a side one is a preview of a page and
+         * takes you there.
+         */
+        const drawWheel = (page, radius, hub, big) => {
+            const Wheel = el('div', big ? 'wheel' : 'wheel wheel--side')
+            Wheel.style.setProperty('--colour', page.tab.colour)
+            Wheel.style.width = Wheel.style.height = `${radius * 2}px`
+            const Disc = document.createElementNS(SVG_NS, 'svg')
+            Disc.setAttribute('class', 'wheel-disc')
+            Disc.setAttribute(
+                'viewBox',
+                `${-radius} ${-radius} ${radius * 2} ${radius * 2}`,
+            )
+            const Rim = document.createElementNS(SVG_NS, 'circle')
+            Rim.setAttribute('class', 'wheel-rim')
+            Rim.setAttribute('r', String(radius - 1))
+            Disc.append(Rim)
+            Wheel.append(Disc)
+
+            const step = (2 * Math.PI) / SLOTS
+            const middle = (hub + radius) / 2 + radius * 0.03
+            const tileWidth = radius * 0.58
+            const tileHeight = radius * 0.26
+            const Slots = []
+            for (let index = 0; index < SLOTS; index++) {
+                const angle = -Math.PI / 2 + index * step
+                const item = page.items[index]
+                const Wedge = document.createElementNS(SVG_NS, 'path')
+                Wedge.setAttribute(
+                    'd',
+                    wedgePath(hub, radius - 4, angle - step / 2, angle + step / 2),
+                )
+                Wedge.setAttribute('class', item ? 'wheel-wedge' : 'wheel-wedge is-empty')
+                Disc.append(Wedge)
+                if (!item) {
+                    continue
+                }
+                const Tile = el('span', 'wheel-tile')
+                Tile.style.left = `${radius + Math.cos(angle) * middle}px`
+                Tile.style.top = `${radius + Math.sin(angle) * middle}px`
+                Tile.style.setProperty('--delay', `${index * 18}ms`)
+                if (item.block) {
+                    Tile.append(picture(item.block))
+                } else {
+                    Tile.classList.add('wheel-tile--action')
+                    Tile.innerHTML = lucide(item.icon, big ? 24 : 14)
+                    if (big) {
+                        Tile.append(el('small'))
+                        Tile.lastChild.textContent = item.label
+                    }
+                }
+                Wheel.append(Tile)
+                Slots.push({ item, Wedge, Tile })
+            }
+
+            const Hub = el('div', 'wheel-hub')
+            Hub.style.width = Hub.style.height = `${hub * 2}px`
+            Wheel.append(Hub)
+            return { Wheel, Hub, Slots, tileWidth, tileHeight }
+        }
+
+        let direction = 0
+        const draw = () => {
+            const page = pages[at]
+            lastTab = page.tab.name
+            Menu.style.setProperty('--colour', page.tab.colour)
+            drawTabs()
+            const { width, radius, hub, cx, cy } = measure()
+            Stage.replaceChildren()
+
+            // the page before and after, at the sides
+            if (pages.length > 1) {
+                const sideRadius = radius * 0.5
+                const reach = radius + sideRadius + 28
+                const roomy = cx - reach - sideRadius * 0.4 >= 0
+                ;[-1, 1].forEach((way) => {
+                    const near = pages[(at + way + pages.length) % pages.length]
+                    const Side = el(
+                        'button',
+                        roomy ? 'wheel-side' : 'wheel-side is-compact',
+                    )
+                    Side.type = 'button'
+                    Side.setAttribute(
+                        'aria-label',
+                        `${way < 0 ? 'Back' : 'Next'}: ${near.tab.name}`,
+                    )
+                    Side.style.left = `${roomy ? cx + way * reach : way < 0 ? 30 : width - 30}px`
+                    Side.style.top = `${cy}px`
+                    if (roomy) {
+                        const side = drawWheel(near, sideRadius, sideRadius * 0.42, false)
+                        Side.append(side.Wheel)
+                        Side.side = side
+                    }
+                    const Arrow = el(
+                        'span',
+                        'wheel-arrow',
+                        lucide(way < 0 ? 'left' : 'right', 26),
+                    )
+                    Arrow.style.setProperty('--colour', near.tab.colour)
+                    Side.append(Arrow)
+                    Side.addEventListener('click', () => turn(way))
+                    Stage.append(Side)
+                })
+            }
+
+            const main = drawWheel(page, radius, hub, true)
+            main.Wheel.classList.add('wheel--main')
+            main.Wheel.style.left = `${cx}px`
+            main.Wheel.style.top = `${cy}px`
+            if (direction) {
+                main.Wheel.style.setProperty('--turn', `${direction * 18}deg`)
+            }
+            const Name = el('div', 'wheel-name')
+            main.Wheel.append(Name)
+            Stage.append(main.Wheel)
+
+            // pictures are sized once on the page, where they can be measured
+            for (const { Tile } of main.Slots) {
+                const svg = Tile.querySelector('.radial-block-picture svg')
+                if (svg) {
+                    fitPicture(svg, main.tileWidth, main.tileHeight, 0.8)
+                }
+            }
+            for (const Side of Stage.querySelectorAll('.wheel-side')) {
+                const side = Side.side
+                for (const svg of side?.Wheel.querySelectorAll('.radial-block-picture svg') ?? []) {
+                    fitPicture(svg, side.tileWidth, side.tileHeight, 0.3)
+                }
+            }
+
+            // the hub shows what is under the pointer; with nothing, the tab
+            const showIn = (slot) => {
+                main.Slots.forEach((other) =>
+                    other.Wedge.classList.toggle('is-hover', other === slot),
+                )
+                main.Hub.replaceChildren()
+                Name.hidden = !slot
+                if (!slot) {
+                    main.Hub.append(tabIcon(page.tab, hub * 0.9))
+                    return
+                }
+                if (slot.item.block) {
+                    const Picture = picture(slot.item.block)
+                    main.Hub.append(Picture)
+                    fitPicture(Picture.querySelector('svg'), hub * 1.75, hub * 1.1, 1)
+                    Name.textContent = blockName(slot.item.block)
+                } else {
+                    main.Hub.innerHTML = lucide(slot.item.icon, hub * 0.8)
+                    Name.textContent = slot.item.label
+                }
+            }
+            showIn(null)
+
+            for (const slot of main.Slots) {
+                const { item, Wedge, Tile } = slot
+                const act = item.block ? () => pick(item.block) : item.act
+                const label = item.block ? blockName(item.block) : item.label
+                // the tile is the button; the wedge round it takes the
+                // pointer too, so the whole slice is the target
+                Tile.setAttribute('role', 'button')
+                Tile.setAttribute('tabindex', '0')
+                Tile.setAttribute('aria-label', label)
+                for (const Target of [Wedge, Tile]) {
+                    Target.addEventListener('pointerenter', () => showIn(slot))
+                    Target.addEventListener('pointerleave', () => showIn(null))
+                    Target.addEventListener('click', act)
+                    if (item.block) {
+                        Target.addEventListener('pointerdown', (event) =>
+                            dragOut(event, Tile.querySelector('svg'), item.block),
+                        )
+                    }
+                }
+                Tile.addEventListener('focus', () => showIn(slot))
+                Tile.addEventListener('blur', () => showIn(null))
+                Tile.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        act()
+                    }
+                })
+            }
+        }
+
+        const go = (index) => {
+            direction = index === at ? 0 : index > at ? 1 : -1
+            at = (index + pages.length) % pages.length
+            draw()
+        }
+        const turn = (way) => {
+            direction = way
+            at = (at + way + pages.length) % pages.length
+            draw()
+        }
+        turnPage = turn
+        draw()
     }
+
+    /** The tabs for a click on the canvas, or on `target`. */
+    const tabsFor = (target) => {
+        const blockTabs = categories()
+            .map((category) => ({
+                name: category.name,
+                colour: category.colour,
+                image: categoryLooks[category.name]?.icon ?? null,
+                items: (target
+                    ? category.blocks.filter((block) => fitOn(target, block))
+                    : category.blocks
+                ).map((block) => ({ block })),
+            }))
+            .filter((tab) => tab.items.length)
+        const change = {
+            name: 'Change',
+            colour: CHANGE_COLOUR,
+            icon: 'wrench',
+            items: target ? blockChanges(target) : canvasChanges(),
+        }
+        return [...blockTabs, change]
+    }
+
+    const canvasChanges = () => [
+        {
+            icon: 'undo',
+            label: 'Undo',
+            act: doThen(() => workspace.undo(false)),
+        },
+        {
+            icon: 'redo',
+            label: 'Redo',
+            act: doThen(() => workspace.undo(true)),
+        },
+        {
+            icon: 'tidy',
+            label: 'Tidy Up',
+            act: doThen(() => workspace.cleanUp()),
+        },
+        {
+            icon: 'note',
+            label: 'Note',
+            act: doThen(() => {
+                const note = addNote(workspace)
+                note.moveTo(
+                    Blockly.utils.svgMath.screenToWsCoordinates(
+                        workspace,
+                        new Blockly.utils.Coordinate(press.x, press.y),
+                    ),
+                )
+                note.select?.()
+            }),
+        },
+    ]
+
+    const blockChanges = (block) => {
+        const off = block.hasDisabledReason(Blockly.constants.MANUALLY_DISABLED)
+        return [
+            {
+                icon: 'copy',
+                label: 'Copy',
+                act: doThen(() => {
+                    const copy = Blockly.clipboard.paste(
+                        block.toCopyData(),
+                        workspace,
+                    )
+                    if (copy) {
+                        Blockly.common.setSelected(copy)
+                        pulse(copy)
+                    }
+                }),
+            },
+            {
+                icon: 'power',
+                label: off ? 'Turn On' : 'Turn Off',
+                act: doThen(() => toggleBlockDisabled(block)),
+            },
+            {
+                icon: 'trash',
+                label: 'Delete',
+                act: doThen(() => {
+                    Blockly.Events.setGroup(true)
+                    block.checkAndDelete()
+                    Blockly.Events.setGroup(false)
+                }),
+            },
+        ]
+    }
+
+    const open = (target) =>
+        wheel(tabsFor(target), (block) => {
+            close()
+            place(block, target)
+        })
 
     // a click (Blockly's: a press that did not drag)
     const onClick = (event) => {
@@ -856,7 +868,7 @@ export const startRadialMenu = (workspace, Canvas) => {
         }
         if (event.targetType === 'workspace') {
             ripple(press)
-            spaceMenu()
+            open(null)
         } else if (event.targetType === 'block') {
             let block = workspace.getBlockById(event.blockId)
             while (block?.isShadow()) {
@@ -864,11 +876,19 @@ export const startRadialMenu = (workspace, Canvas) => {
             }
             if (block) {
                 pulse(block)
-                blockMenu(block)
+                open(block)
             }
         }
     }
     workspace.addChangeListener(onClick)
+
+    // the wheel is laid out for the canvas's size
+    const onResize = () => {
+        if (Menu) {
+            close()
+        }
+    }
+    window.addEventListener('resize', onResize)
 
     return () => {
         close()
@@ -882,8 +902,6 @@ export const startRadialMenu = (workspace, Canvas) => {
         workspace.removeChangeListener(onClick)
         Canvas.removeEventListener('pointerdown', onPress, true)
         document.removeEventListener('keydown', onKey)
-        document.removeEventListener('pointermove', onSlide, true)
-        document.removeEventListener('pointerup', onLetGo, true)
-        clearTimeout(dwellTimer)
+        window.removeEventListener('resize', onResize)
     }
 }
