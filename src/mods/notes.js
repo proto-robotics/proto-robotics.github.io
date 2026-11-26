@@ -343,7 +343,13 @@ export const startNotes = (workspace, onChange) => {
     // ---- the handle on a note's edge
     let hover = null // { note, snap }
     const showHandle = (event) => {
-        if (linking || workspace.isDragging()) {
+        if (linking) {
+            return
+        }
+        // a note (or anything) being dragged: no handle left behind
+        if (workspace.isDragging()) {
+            hover = null
+            handle.style.display = 'none'
             return
         }
         const p = toWorkspace(event)
