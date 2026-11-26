@@ -3285,15 +3285,44 @@
     }
 
     .block-grid__panel {
-        transition: border-top-color 200ms ease;
+        position: relative;
         display: flex;
         flex-direction: column;
         min-height: 0;
         width: 100%;
-        border-top: 6px solid var(--colour);
+        /* (room for the strip along its top) */
+        padding-top: 14px;
         border-radius: 14px;
         background: rgba(255, 255, 255, 0.97);
         box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 10px 26px rgba(33, 36, 44, 0.2);
+    }
+
+    /* a strip of the category's colour along its top, as proto-learn's
+       hero bands (src/styles/home.css): a light glow at the right end and
+       white stripes sliding slowly across */
+    .block-grid__panel::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 14px;
+        border-radius: 14px 14px 0 0;
+        pointer-events: none;
+        background:
+            repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.24) 0 10px, transparent 10px 26px),
+            radial-gradient(50% 220% at 100% 0%, color-mix(in srgb, var(--colour) 45%, #fff), transparent 70%),
+            var(--colour);
+        animation: panel-stripes 5s linear infinite;
+    }
+
+    @keyframes panel-stripes {
+        from {
+            background-position: 0 0, 0 0, 0 0;
+        }
+        to {
+            background-position: 36.77px 0, 0 0, 0 0;
+        }
     }
 
     /* while it changes size, what is past its edge is not shown */
