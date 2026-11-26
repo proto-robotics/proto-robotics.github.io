@@ -2110,9 +2110,18 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Menu = el('div', 'block-grid')
         Menu.setAttribute('role', 'dialog')
         Menu.style.left = `${column.right - box.left + 12}px`
+        // the panel, with the category before above it and the one after
+        // below it, each a button with that category's picture
+        const Panel = el('div', 'block-grid__panel')
         const Head = el('div', 'block-grid__head')
         const Body = el('div', 'block-grid__body')
-        Menu.append(Head, Body)
+        Panel.append(Head, Body)
+        const Before = el('button', 'block-grid__nav')
+        const After = el('button', 'block-grid__nav')
+        Before.type = After.type = 'button'
+        Before.addEventListener('click', () => step(current, -1))
+        After.addEventListener('click', () => step(current, 1))
+        Menu.append(Before, Panel, After)
         Canvas.append(Menu)
         const Grid = Menu
 
@@ -2138,25 +2147,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             }
             Head.append(el('b'))
             Head.lastChild.textContent = name
-            // the category before and after (as the arrow keys), round the ends
-            for (const [way, icon, label] of [
-                [-1, 'up', 'Category before'],
-                [1, 'down', 'Category after'],
-            ]) {
-                const Step = el('button', 'block-grid__close block-grid__step', lucide(icon, 20))
-                Step.type = 'button'
-                Step.title = label
-                Step.setAttribute('aria-label', label)
-                Step.disabled = tabs.length < 2 && Boolean(tab)
-                Step.addEventListener('click', () => step(current, way))
-                Head.append(Step)
-            }
             const Close = el('button', 'block-grid__close', lucide('x', 20))
             Close.type = 'button'
             Close.setAttribute('aria-label', 'Close')
             Close.addEventListener('click', () => close())
             Head.append(Close)
             Grid.setAttribute('aria-label', name)
+            showNeighbours(name)
 
             Body.replaceChildren()
             if (!tab) {
@@ -2184,10 +2181,41 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 fitPicture(Tile.querySelector('svg'), 480, 110, 0.68)
             })
         }
-        const step = (from, way) => {
+        /** The tab `way` from `from`, round the ends (null with one). */
+        const neighbour = (from, way) => {
             const at = tabs.findIndex((each) => each.name === from)
+            if (at >= 0 && tabs.length < 2) return null
             const next = at < 0 ? (way > 0 ? 0 : tabs.length - 1) : (at + way + tabs.length) % tabs.length
-            if (tabs[next]) show(tabs[next].name)
+            return tabs[next] ?? null
+        }
+        /** The buttons above and below show where they go. */
+        const showNeighbours = (from) => {
+            for (const [Nav, way] of [
+                [Before, -1],
+                [After, 1],
+            ]) {
+                const to = neighbour(from, way)
+                Nav.hidden = !to
+                if (!to) continue
+                Nav.style.setProperty('--colour', to.colour)
+                Nav.setAttribute('aria-label', `${way < 0 ? 'Before' : 'After'}: ${to.name}`)
+                Nav.replaceChildren(el('span', 'block-grid__nav-arrow', lucide(way < 0 ? 'up' : 'down', 18)))
+                const image = categoryLooks[to.name]?.icon
+                if (image) {
+                    const Image = el('img')
+                    Image.src = image
+                    Image.alt = ''
+                    Nav.append(Image)
+                } else {
+                    Nav.append(el('span', 'canvas-category__glyph', lucide(to.icon ?? 'clipboard', 14)))
+                }
+                Nav.append(el('span'))
+                Nav.lastChild.textContent = to.name
+            }
+        }
+        const step = (from, way) => {
+            const to = neighbour(from, way)
+            if (to) show(to.name)
         }
         showGridTab = show
         turnPage = (way) => step(current, way)

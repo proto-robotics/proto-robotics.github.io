@@ -3076,20 +3076,67 @@
     }
 
     /* a category's blocks in a grid, right of the column */
+    /* the panel, with the category before above it and after below */
     .block-grid {
         position: absolute;
         top: 14px;
         z-index: 43;
         display: flex;
         flex-direction: column;
+        align-items: center;
+        gap: 6px;
         width: fit-content;
         max-width: min(640px, calc(100% - 140px));
         max-height: calc(100% - 28px);
+        animation: block-grid-in 160ms ease-out;
+    }
+
+    .block-grid__panel {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        width: 100%;
         border-top: 6px solid var(--colour);
         border-radius: 14px;
         background: rgba(255, 255, 255, 0.97);
         box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 10px 26px rgba(33, 36, 44, 0.2);
-        animation: block-grid-in 160ms ease-out;
+    }
+
+    .block-grid .block-grid__nav {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 34px;
+        padding: 0 14px 0 6px;
+        border: 2px solid #fff;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--colour) 14%, #fff);
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.15), 0 4px 10px rgba(33, 36, 44, 0.12);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .block-grid .block-grid__nav[hidden] {
+        display: none;
+    }
+
+    .block-grid .block-grid__nav:hover {
+        background: color-mix(in srgb, var(--colour) 26%, #fff);
+    }
+
+    .block-grid__nav img,
+    .block-grid__nav .canvas-category__glyph {
+        width: 22px;
+        height: 22px;
+    }
+
+    .block-grid__nav-arrow {
+        display: grid;
+        place-items: center;
+        color: color-mix(in srgb, var(--colour) 80%, #000);
     }
 
     @keyframes block-grid-in {
@@ -3128,16 +3175,6 @@
         box-shadow: none;
         color: var(--text-muted);
         cursor: pointer;
-    }
-
-    .block-grid .block-grid__step {
-        background: color-mix(in srgb, var(--colour) 12%, #fff);
-        color: color-mix(in srgb, var(--colour) 80%, #000);
-    }
-
-    .block-grid .block-grid__step:disabled {
-        opacity: 0.35;
-        cursor: default;
     }
 
     .block-grid .block-grid__close:hover {
