@@ -131,7 +131,8 @@ export default (
         button(
             {
                 type: 'button',
-                class: 'history-button',
+                // (in the bar with the simplified menu on too)
+                class: 'history-button keep-simplified',
                 'aria-label': label,
                 title: label,
                 disabled: true,

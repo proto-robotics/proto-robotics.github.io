@@ -30,7 +30,6 @@
 import * as Blockly from 'blockly'
 
 import { categoryLooks, loopBlockTypes, stepBlockTypes } from '../libraries/engine'
-import { devicesIcon } from '../assets'
 import { clipboardStacks, copyToClipboard } from '../helpers/clipboardHelper'
 import { openCheatSheetDrawerEvent } from '../helpers/cheatSheetDrawerHelper'
 import { showToast } from '../helpers/toastHelper'
@@ -51,6 +50,8 @@ const LUCIDE = {
     redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>',
     tidy: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
     note: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
+    puzzle: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>',
+    cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
     zoomIn: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6"/><path d="M8 11h6"/>',
     zoomOut: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/>',
     fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
@@ -94,8 +95,6 @@ const PREVIEW_ROOM = 64
 
 /** The rings' wedge colour when a button has none of its own. */
 const RING_COLOUR = '#6B7280'
-/** Devices' wedge: the Devices button's blue. */
-const DEVICES_COLOUR = '#4C7FD9'
 /** View's wedge. */
 const VIEW_COLOUR = '#8B5CF6'
 /** Help's wedge. */
@@ -1392,17 +1391,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     const canvasChanges = () => [
         {
-            // (the ring stays, to undo again)
-            icon: 'undo',
-            label: 'Undo',
-            act: () => workspace.undo(false),
-        },
-        {
-            icon: 'redo',
-            label: 'Redo',
-            act: () => workspace.undo(true),
-        },
-        {
             icon: 'tidy',
             label: 'Tidy Up',
             act: doThen(() => workspace.cleanUp()),
@@ -1425,12 +1413,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             icon: 'select',
             label: 'Select',
             act: () => startSelecting(null),
-        },
-        {
-            image: devicesIcon,
-            label: 'Devices',
-            colour: DEVICES_COLOUR,
-            act: doThen(() => hooks.openDevices?.()),
         },
     ]
 
@@ -1565,7 +1547,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      * A button on the canvas that opens a ring from itself; pressed again
      * while it is open, it closes it.
      */
-    const canvasButton = (className, html, label, open, side) => {
+    const TopLeft = el('div', 'canvas-top-left')
+    Canvas.append(TopLeft)
+    const canvasButton = (className, html, label, open, side, Parent = Canvas) => {
         const Button = el('button', `canvas-ring-button ${className}`, html)
         Button.type = 'button'
         Button.setAttribute('aria-label', label)
@@ -1584,16 +1568,26 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             openedBy = Button
             open()
         })
-        Canvas.append(Button)
+        Parent.append(Button)
         return Button
     }
     const AddButton = canvasButton(
         'canvas-add-button',
-        lucide('plus', 22) + '<span>Add Block</span>',
+        `<span class="canvas-button-badge">${lucide('puzzle', 22)}</span><span>Add Block</span>`,
         'Add Block',
         categoriesMenu,
         'below',
+        TopLeft,
     )
+    // Devices opens its pop-up, no ring
+    const DevicesButton = el(
+        'button',
+        'canvas-ring-button canvas-devices-button',
+        `<span class="canvas-button-badge">${lucide('cpu', 22)}</span><span>Devices</span>`,
+    )
+    DevicesButton.type = 'button'
+    DevicesButton.addEventListener('click', () => hooks.openDevices?.())
+    TopLeft.append(DevicesButton)
     const ViewButton = canvasButton(
         'canvas-view-button',
         lucide('eye', 24),
@@ -1649,7 +1643,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
         workspace.removeChangeListener(onClick)
         document.removeEventListener('pointerdown', onPress, true)
-        AddButton.remove()
+        TopLeft.remove()
         ViewButton.remove()
         document.removeEventListener('keydown', onKey)
         document.removeEventListener('pointermove', onSlide, true)

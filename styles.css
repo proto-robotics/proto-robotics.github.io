@@ -2990,12 +2990,77 @@
         scale: 1.05;
     }
 
-    .canvas-add-button {
+    /* Add Block and Devices, top left: raised, like a game's buttons */
+    .canvas-top-left {
+        position: absolute;
         top: 14px;
         left: 14px;
-        height: 50px;
-        padding: 0 20px 0 14px;
-        background: #34b27d;
+        z-index: 45;
+        display: none;
+        gap: 10px;
+    }
+
+    body.simplified .canvas-top-left {
+        display: flex;
+    }
+
+    .canvas-top-left .canvas-ring-button {
+        position: relative;
+        z-index: auto;
+        height: 52px;
+        padding: 0 22px 0 6px;
+        gap: 10px;
+        border: 3px solid #fff;
+        font-size: 17px;
+        letter-spacing: 0.01em;
+        text-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
+        transition: translate 80ms ease, box-shadow 80ms ease, filter 100ms ease;
+    }
+
+    .canvas-top-left .canvas-ring-button:hover {
+        scale: none;
+        filter: brightness(1.06);
+        translate: 0 -1px;
+    }
+
+    .canvas-top-left .canvas-ring-button:active,
+    .canvas-top-left .canvas-ring-button.is-open {
+        scale: none;
+        translate: 0 3px;
+    }
+
+    .canvas-button-badge {
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.16);
+        box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.12);
+    }
+
+    .canvas-button-badge img {
+        width: 30px;
+        height: 30px;
+    }
+
+    .canvas-add-button {
+        background: linear-gradient(#45c993, #2fa772);
+        box-shadow: 0 5px 0 #1f7d55, 0 8px 16px rgba(33, 36, 44, 0.22);
+    }
+
+    .canvas-add-button:active,
+    .canvas-add-button.is-open {
+        box-shadow: 0 2px 0 #1f7d55, 0 4px 10px rgba(33, 36, 44, 0.2);
+    }
+
+    .canvas-devices-button {
+        background: linear-gradient(#6b9af0, #4c7fd9);
+        box-shadow: 0 5px 0 #355fae, 0 8px 16px rgba(33, 36, 44, 0.22);
+    }
+
+    .canvas-devices-button:active {
+        box-shadow: 0 2px 0 #355fae, 0 4px 10px rgba(33, 36, 44, 0.2);
     }
 
     .canvas-view-button {
