@@ -349,7 +349,8 @@ const OUTER_GAP = 8
 const outerArc = (Wheel, radius, angle, children, scale = 1) => {
     const compact = scale < 1
     const inner = radius + OUTER_GAP * scale
-    const outer = inner + Math.max(58, OUTER_BAND * scale)
+    // (deep enough on a small ring for a tile and its name under it)
+    const outer = inner + Math.max(68, OUTER_BAND * scale)
     const Arc = el('div', 'ring-wheel__outer')
     const Disc = document.createElementNS(SVG_NS, 'svg')
     Disc.setAttribute('class', 'wheel-disc')
@@ -363,8 +364,9 @@ const outerArc = (Wheel, radius, angle, children, scale = 1) => {
         height: `${outer * 2}px`,
     })
     Arc.append(Disc)
-    // each button gets about as much arc as a tile and its name need
-    const step = Math.min(Math.PI / 4, (compact ? 66 : 96) / ((inner + outer) / 2))
+    // each button gets about as much arc as a tile and its name need (the
+    // longest, Delete Stack, on the small ring too)
+    const step = Math.min(Math.PI / 4, (compact ? 86 : 104) / ((inner + outer) / 2))
     const start = angle - (step * (children.length - 1)) / 2
     const middle = (inner + outer) / 2
     const parts = children.map((item, index) => {
