@@ -311,8 +311,18 @@ export const startNotes = (workspace, onChange) => {
                 dropped = true
                 continue
             }
-            const from = pointOn(noteRect(note), link.side, link.t)
-            const to = nearestOnEdge(blockRect(block), from)
+            // the snap point on the note nearest the block, each time it is
+            // drawn, so the line goes from whichever side is closer as the
+            // note or the block moves (and is saved from there)
+            const rect = noteRect(note)
+            const by = blockRect(block)
+            const middle = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+            const snap = nearestSnap(rect, nearestOnEdge(by, middle))
+            if (snap.side !== link.side || snap.t !== link.t) {
+                links.set(id, { ...link, side: snap.side, t: snap.t })
+            }
+            const from = { x: snap.x, y: snap.y }
+            const to = nearestOnEdge(by, from)
             svg(
                 'line',
                 {
