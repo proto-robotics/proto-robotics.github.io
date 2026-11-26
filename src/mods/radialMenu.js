@@ -2858,10 +2858,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     // go first stops it. Over or under a block, in a mouth or a socket, a
     // click does that already, so a hold there does nothing more.
     const HOLD_MS = 550
+    /** How long a press is held before the ring shows at all. */
+    const HOLD_WAIT_MS = 500
     let hold = null
     const dropHold = () => {
         if (!hold) return
         clearTimeout(hold.timer)
+        clearTimeout(hold.showTimer)
         hold.Ring.remove()
         document.removeEventListener('pointermove', hold.onMove, true)
         document.removeEventListener('pointerup', dropHold, true)
@@ -2883,7 +2886,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Ring.style.left = `${x}px`
         Ring.style.top = `${y}px`
         Ring.style.setProperty('--hold-ms', `${HOLD_MS}ms`)
-        Canvas.append(Ring)
+        // the ring only shows once the press has been held a moment
+        const showTimer = setTimeout(() => Canvas.append(Ring), HOLD_WAIT_MS)
         const onMove = (move) => {
             if (Math.hypot(move.clientX - point.x, move.clientY - point.y) > 6) dropHold()
         }
@@ -2897,8 +2901,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             )
             // the placeholder's top left at the press, a little up and left
             slotMenu({ side: 'free', at: { x: at.x - 12, y: at.y - 12 } })
-        }, HOLD_MS)
-        hold = { timer, Ring, onMove }
+        }, HOLD_WAIT_MS + HOLD_MS)
+        hold = { timer, showTimer, Ring, onMove }
         document.addEventListener('pointermove', onMove, true)
         document.addEventListener('pointerup', dropHold, true)
         document.addEventListener('pointercancel', dropHold, true)
