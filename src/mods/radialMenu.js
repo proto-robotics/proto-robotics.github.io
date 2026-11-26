@@ -2882,17 +2882,16 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     })
 
     /**
-     * The glow round the column's inside edge (styles.css): the brand's
-     * red, blue and yellow beside its first three buttons, and none below.
+     * The glow round the column's inside edge (styles.css): beside its
+     * first three buttons, each one's colour, and none below.
      */
-    const BRAND_GLOW = ['#f2737b', '#6395cf', '#f8bf41']
     const glowColumn = () => {
         const height = Column.scrollHeight
-        const first = [...Column.children].filter((Button) => Button.dataset.tab).slice(0, BRAND_GLOW.length)
+        const first = [...Column.children].filter((Button) => Button.dataset.tab).slice(0, 3)
         if (!height || !first.length) return
         const at = (y) => `${((y / height) * 100).toFixed(1)}%`
         const stops = first.map(
-            (Button, index) => `${BRAND_GLOW[index]} ${at(Button.offsetTop + Button.offsetHeight / 2)}`,
+            (Button) => `${Button.style.getPropertyValue('--colour')} ${at(Button.offsetTop + Button.offsetHeight / 2)}`,
         )
         // gone by the bottom of the last of them
         const last = first[first.length - 1]
