@@ -3366,6 +3366,50 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     Canvas.addEventListener('pointerdown', holdToAdd, true)
 
+    // A press held still on a block, anywhere on it (its fields too: a
+    // small block can be all dropdown, where a tap opens the dropdown),
+    // opens the block's ring. Blockly's own handling of the press is
+    // called off, so letting go opens nothing more; moving first drags.
+    const BLOCK_HOLD_MS = 450
+    let blockHold = null
+    const dropBlockHold = () => {
+        if (!blockHold) return
+        clearTimeout(blockHold.timer)
+        document.removeEventListener('pointermove', blockHold.onMove, true)
+        document.removeEventListener('pointerup', dropBlockHold, true)
+        document.removeEventListener('pointercancel', dropBlockHold, true)
+        blockHold = null
+    }
+    const holdOnBlock = (down) => {
+        if (!isOn() || SelectBar || down.button !== 0) return
+        const node = down.target.closest?.('.blocklyBlockCanvas [data-id]')
+        if (!node || down.target.closest('.blocklyWarningIcon')) return
+        let block = workspace.getBlockById(node.dataset.id)
+        while (block?.isShadow()) block = block.getParent()
+        if (!block || block === Ghost) return
+        dropBlockHold()
+        const point = { x: down.clientX, y: down.clientY }
+        const onMove = (move) => {
+            if (Math.hypot(move.clientX - point.x, move.clientY - point.y) > 6) dropBlockHold()
+        }
+        const timer = setTimeout(() => {
+            dropBlockHold()
+            if (block.isDisposed() || workspace.isDragging()) return
+            workspace.cancelCurrentGesture()
+            Blockly.WidgetDiv.hide()
+            Blockly.DropDownDiv.hideWithoutAnimation()
+            press = point
+            anchor = point
+            pulse(block)
+            blockMenu(block)
+        }, BLOCK_HOLD_MS)
+        blockHold = { timer, onMove }
+        document.addEventListener('pointermove', onMove, true)
+        document.addEventListener('pointerup', dropBlockHold, true)
+        document.addEventListener('pointercancel', dropBlockHold, true)
+    }
+    Canvas.addEventListener('pointerdown', holdOnBlock, true)
+
     // the wheel is laid out for the canvas's size
     const onResize = () => {
         if (Menu) {
@@ -3390,6 +3434,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         window.removeEventListener('pagehide', dropGhost)
         document.removeEventListener('pointerdown', onPress, true)
         Canvas.removeEventListener('pointerdown', holdToAdd, true)
+        Canvas.removeEventListener('pointerdown', holdOnBlock, true)
+        dropBlockHold()
         workspace.removeChangeListener(onViewport)
         dropHold()
         document.removeEventListener('pointerdown', onNoteDown, true)
