@@ -308,7 +308,7 @@ const ringWheel = (items, middle, scale = 1) => {
         Item.style.left = `${radius + Math.cos(angle) * out}px`
         Item.style.top = `${radius + Math.sin(angle) * out}px`
         Item.style.setProperty('--colour', colour)
-        Item.style.setProperty('--delay', `${index * 25}ms`)
+        Item.style.setProperty('--delay', `${index * 10}ms`)
         const Tile = el('span', 'ring-wheel__tile', item.icon ? lucide(item.icon, compact ? 18 : 24) : '')
         if (item.image) {
             const Image = el('img')
@@ -554,6 +554,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     // and goes on to what it was on, so its click still does what it does
     // there (a block's ring, a slot's Add Block); a press inside keeps it.
     const onPress = (event) => {
+        if (pressWhileOpening(event)) return
         const inside = [Menu, SelectBar, gridOpen() ? Column : null].some((Part) =>
             Part?.contains(event.target),
         )
@@ -571,6 +572,35 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         close()
     }
     document.addEventListener('pointerdown', onPress, true)
+
+    /**
+     * A press where a ring that is still springing open will be: the ring
+     * is open at once, and the press is on what is there then (else it
+     * would fall on the canvas under the small ring, and close it).
+     */
+    var pressWhileOpening = (event) => {
+        if (!Menu?.classList.contains('ring-wheel') || event.button !== 0) return false
+        const opening = Menu.getAnimations()
+        // (on the small ring too: what is there now is not what will be)
+        if (!opening.length) return false
+        const box = Canvas.getBoundingClientRect()
+        const middle = { x: box.left + parseFloat(Menu.style.left), y: box.top + parseFloat(Menu.style.top) }
+        if (Math.hypot(event.clientX - middle.x, event.clientY - middle.y) > (Menu.ringReach ?? 0)) return false
+        for (const each of opening) each.finish()
+        const Button = buttonAt({ x: event.clientX, y: event.clientY })
+        if (!Button) return true
+        event.preventDefault()
+        event.stopPropagation()
+        const up = (release) => {
+            document.removeEventListener('pointerup', up, true)
+            if (buttonAt({ x: release.clientX, y: release.clientY }) !== Button) return
+            // (its click, if one follows, is not a second pick)
+            pickedAt = Date.now()
+            Button.radialAct()
+        }
+        document.addEventListener('pointerup', up, true)
+        return true
+    }
 
     let Menu = null
     /** Moves between pages from the keyboard while the wheel is open. */
@@ -1140,6 +1170,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
         wire(Middle, middle.act)
         Menu.append(Wheel)
+        Menu.ringReach = radius
         Canvas.append(Menu)
         ringIn(Menu, opener)
         armUnderPointer()
@@ -1166,7 +1197,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 { translate: `${dx}px ${dy}px`, scale: 0.15, opacity: 0 },
                 { translate: '0px 0px', scale: 1, opacity: 1 },
             ],
-            { duration: 280, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' },
+            { duration: 150, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.15)' },
         )
     }
     /** A ring closing: it shrinks back into its button, then is gone. */
@@ -1182,7 +1213,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 { translate: '0px 0px', scale: 1, opacity: 1, offset: picked ? 0.4 : 0 },
                 { translate: `${dx}px ${dy}px`, scale: 0.15, opacity: 0 },
             ],
-            { duration: picked ? 340 : 200, easing: 'ease-in', fill: 'forwards' },
+            { duration: picked ? 200 : 120, easing: 'ease-in', fill: 'forwards' },
         )
         leave.onfinish = () => Ring.remove()
     }
@@ -1791,6 +1822,21 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         return clipboard ? [...blockTabs, clipboard] : blockTabs
     }
 
+    /** Fit All: the canvas fades out, moves to fit, and fades back in. */
+    const fadeToFit = () => {
+        const Svg = workspace.getParentSvg()
+        const out = Svg.animate([{ opacity: 1 }, { opacity: 0 }], {
+            duration: 110,
+            easing: 'ease-in',
+            fill: 'forwards',
+        })
+        out.onfinish = () => {
+            workspace.zoomToFit()
+            out.cancel()
+            Svg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })
+        }
+    }
+
     /** Zoom and the minimap; zooming keeps the ring, to zoom again. */
     const viewItems = () => [
         {
@@ -1809,7 +1855,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             icon: 'fit',
             label: 'Fit All',
             colour: VIEW_COLOUR,
-            act: doThen(() => workspace.zoomToFit()),
+            act: doThen(() => fadeToFit()),
         },
         {
             icon: 'zoomOut',
