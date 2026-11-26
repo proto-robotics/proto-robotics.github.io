@@ -2371,6 +2371,27 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 const Tile = el('button', 'block-grid__tile')
                 Tile.type = 'button'
                 Tile.style.setProperty('--delay', `${index * 20}ms`)
+                // the Note page: a note, dragged out (a click puts it mid-canvas)
+                if (item.note) {
+                    Tile.classList.add('block-grid__tile--note')
+                    Tile.setAttribute('aria-label', 'Note')
+                    Tile.title = 'Drag a note out'
+                    const Card = el('span', 'note-tile')
+                    Card.append(el('span', 'note-tile__bar'), el('span', 'note-tile__text'))
+                    Card.lastChild.textContent = 'Write a note, then drag its edge to a block'
+                    Tile.append(Card)
+                    Tile.addEventListener('click', () => {
+                        if (Tile.draggedOut) {
+                            Tile.draggedOut = false
+                            return
+                        }
+                        close()
+                        addNote(workspace).select?.()
+                    })
+                    Tile.addEventListener('pointerdown', (event) => dragNoteOut(event, Tile))
+                    Body.append(Tile)
+                    return
+                }
                 Tile.setAttribute('aria-label', nameOf(item.block))
                 Tile.title = nameOf(item.block)
                 Tile.append(picture(item.block))
@@ -2399,7 +2420,55 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         show(start ?? tabs[0]?.name)
     }
 
-    /** Opens the grid on a tab (a category, or the clipboard). */
+    /**
+     * A note taken out of the panel by a press that moves: made under the
+     * pointer, held by its top bar, and dragged by Blockly to where it is
+     * let go. A press that does not move stays a click.
+     */
+    const dragNoteOut = (down, Source) => {
+        if (down.button !== 0) return
+        down.preventDefault()
+        Source.draggedOut = false
+        const onMove = (move) => {
+            if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 6) return
+            stop()
+            close()
+            Source.draggedOut = true
+            const note = addNote(workspace)
+            const at = Blockly.utils.svgMath.screenToWsCoordinates(
+                workspace,
+                new Blockly.utils.Coordinate(move.clientX, move.clientY),
+            )
+            note.moveTo(new Blockly.utils.Coordinate(at.x - 40, at.y - 10))
+            const bar = note.getSvgRoot().querySelector('.blocklyCommentTopbarBackground')
+            // a press on it, where the pointer is, starts Blockly's own drag
+            bar?.dispatchEvent(
+                new PointerEvent('pointerdown', {
+                    bubbles: true,
+                    cancelable: true,
+                    composed: true,
+                    clientX: move.clientX,
+                    clientY: move.clientY,
+                    button: 0,
+                    buttons: 1,
+                    pointerId: move.pointerId,
+                    pointerType: move.pointerType,
+                    isPrimary: true,
+                }),
+            )
+        }
+        const stop = () => {
+            document.removeEventListener('pointermove', onMove, true)
+            document.removeEventListener('pointerup', stop, true)
+        }
+        document.addEventListener('pointermove', onMove, true)
+        document.addEventListener('pointerup', stop, true)
+    }
+
+    /** The Note page, after the categories: one note to drag out. */
+    const noteTab = () => ({ name: 'Note', colour: NOTE_COLOUR, icon: 'note', items: [{ note: true }] })
+
+    /** Opens the grid on a tab (a category, the clipboard, or Note). */
     const openGrid = (name, Button) => {
         if (gridOpen()) {
             // the open category again closes it; another switches to it
@@ -2410,7 +2479,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             }
             return
         }
-        blockGrid(tabsFor(null), (block) => {
+        blockGrid([...tabsFor(null), noteTab()], (block) => {
             close()
             placeMiddle(block)
         }, name)
@@ -2431,56 +2500,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const Clip = columnButton('Clipboard', CLIPBOARD_COLOUR, el('span', 'canvas-category__glyph', lucide('clipboard', 20)), () =>
             openGrid('Clipboard', Clip),
         )
-        // a note on its own: a click puts it in the middle of the canvas on
-        // screen, a drag takes it out to where it is let go
-        const NoteButton = columnButton('Note', NOTE_COLOUR, el('span', 'canvas-category__glyph', lucide('note', 20)), () => {
-            if (NoteButton.draggedOut) {
-                NoteButton.draggedOut = false
-                return
-            }
-            close()
-            addNote(workspace).select?.()
-        })
-        NoteButton.addEventListener('pointerdown', (down) => {
-            if (down.button !== 0 || NoteButton.classList.contains('is-off')) return
-            down.preventDefault()
-            NoteButton.draggedOut = false
-            const onMove = (move) => {
-                if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 6) return
-                stop()
-                close()
-                NoteButton.draggedOut = true
-                // the note, held by its top bar where the pointer is
-                const note = addNote(workspace)
-                const at = Blockly.utils.svgMath.screenToWsCoordinates(
-                    workspace,
-                    new Blockly.utils.Coordinate(move.clientX, move.clientY),
-                )
-                note.moveTo(new Blockly.utils.Coordinate(at.x - 40, at.y - 10))
-                const bar = note.getSvgRoot().querySelector('.blocklyCommentTopbarBackground')
-                // a press on it, where the pointer is, starts Blockly's own drag
-                bar?.dispatchEvent(
-                    new PointerEvent('pointerdown', {
-                        bubbles: true,
-                        cancelable: true,
-                        composed: true,
-                        clientX: move.clientX,
-                        clientY: move.clientY,
-                        button: 0,
-                        buttons: 1,
-                        pointerId: move.pointerId,
-                        pointerType: move.pointerType,
-                        isPrimary: true,
-                    }),
-                )
-            }
-            const stop = () => {
-                document.removeEventListener('pointermove', onMove, true)
-                document.removeEventListener('pointerup', stop, true)
-            }
-            document.addEventListener('pointermove', onMove, true)
-            document.addEventListener('pointerup', stop, true)
-        })
+        // Note opens a page with a note to drag out, like a category
+        const NoteButton = columnButton('Note', NOTE_COLOUR, el('span', 'canvas-category__glyph', lucide('note', 20)), () =>
+            openGrid('Note', NoteButton),
+        )
     }
     // (the block list is there once the toolbox has drawn it)
     requestAnimationFrame(() => {
@@ -2524,7 +2547,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     // A swipe down or up the column shows each category the pointer
     // passes over in the panel (opening it if it is shut); letting go
-    // leaves the last one open. Note, which is no category, is passed by.
+    // leaves the last one open.
     let swipe = null
     let swiped = false
     const columnTabAt = (event) => {
@@ -2533,7 +2556,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             ?.closest?.('.canvas-category')
         return Button &&
             Column.contains(Button) &&
-            Button.dataset.tab !== 'Note' &&
             !Button.classList.contains('is-off')
             ? Button
             : null
@@ -2548,8 +2570,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     const onSwipeDown = (event) => {
         if (event.button !== 0) return
-        // (a press on Note drags a note out, not a swipe)
-        if (event.target.closest?.('[data-tab="Note"]')) return
         // (no dragging the icon picture off, which would end the swipe)
         event.preventDefault()
         swiped = false
