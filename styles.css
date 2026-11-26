@@ -183,16 +183,20 @@
         pointer-events: none;
     }
 
-    button:hover,
-    .nav-btn:hover {
-        transform: translateY(-3px);
-        text-decoration: none;
-    }
+    /* the lift on hover only with a mouse: a tapped button on a touch
+       screen would stay lifted */
+    @media (hover: hover) {
+        button:hover,
+        .nav-btn:hover {
+            transform: translateY(-3px);
+            text-decoration: none;
+        }
 
-    button:hover::before,
-    .nav-btn:hover::before {
-        opacity: 1;
-        transform: translateY(3px); /* cancels the lift: stays on the ground */
+        button:hover::before,
+        .nav-btn:hover::before {
+            opacity: 1;
+            transform: translateY(3px); /* cancels the lift: stays on the ground */
+        }
     }
 
     button:active,
@@ -2169,8 +2173,12 @@
         box-shadow: 0 3px 0 color-mix(in srgb, var(--tab-color) 65%, #000);
     }
 
-    cheatsheet-section-tabs button:hover {
-        background: color-mix(in srgb, var(--tab-color) 18%, #fff);
+    /* (hover looks only with a mouse: on a touch screen the tab first
+       touched would keep it while a swipe moves on) */
+    @media (hover: hover) {
+        cheatsheet-section-tabs button:hover {
+            background: color-mix(in srgb, var(--tab-color) 18%, #fff);
+        }
     }
 
     cheatsheet-section-tabs button[aria-current='true'] {
@@ -2405,12 +2413,14 @@
         transition: scale 100ms ease;
     }
 
-    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button:hover {
-        background: color-mix(in srgb, var(--tab-color) 14%, #fff);
-    }
+    @media (hover: hover) {
+        cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button:hover {
+            background: color-mix(in srgb, var(--tab-color) 14%, #fff);
+        }
 
-    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button:hover img {
-        scale: 1.1;
+        cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button:hover img {
+            scale: 1.1;
+        }
     }
 
     cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button[aria-current='true'] {
