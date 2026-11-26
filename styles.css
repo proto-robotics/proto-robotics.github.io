@@ -69,6 +69,47 @@
         font: inherit;
         color: var(--text);
     }
+
+    /* the controls: their words are labels, not text to select (a press,
+       a drag or a double click on them never highlights them) */
+    button,
+    [role='button'],
+    label,
+    tool-bar,
+    nav.site-nav,
+    .drawer-tab,
+    .ring-wheel,
+    .radial-menu,
+    .wheel,
+    .wheel-menu,
+    .block-grid,
+    .canvas-categories,
+    .canvas-corner-buttons,
+    .canvas-ring-button,
+    .canvas-view-button,
+    .select-bar,
+    .hold-ring,
+    .toast-stack,
+    .blockly-minimap,
+    .categoryBubble,
+    .devices-dialog-title,
+    .devices-row-head,
+    .toolbox-device-head,
+    .note-tile__bar,
+    cheatsheet-controls,
+    cheatsheet-section-tabs {
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    /* what is typed or read in them still is */
+    input,
+    textarea,
+    [contenteditable='true'],
+    .toast-detail {
+        -webkit-user-select: text;
+        user-select: text;
+    }
 }
 
 @layer elements {
