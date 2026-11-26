@@ -583,22 +583,104 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             h: GHOST.h,
         }
     }
+    /**
+     * A block from the (hidden) block list with the shape a slot takes: a
+     * stacking block for a gap, inside or by a stack (none with a mouth of
+     * its own), a round one for a socket. The shortest, so it reads as "a
+     * block" and not a particular one.
+     */
+    const ghostShapeFor = (slot) => {
+        // a socket gets a small pill its own size (a whole round block
+        // would lie over the words beside it)
+        if (slot.side === 'input') return null
+        const socket = false
+        const listed =
+            workspace.getToolbox()?.getFlyout?.()?.getWorkspace()?.getTopBlocks(false) ?? []
+        return (
+            listed
+                .filter((block) =>
+                    socket
+                        ? block.outputConnection
+                        : block.previousConnection &&
+                          block.nextConnection &&
+                          !block.inputList.some(
+                              (input) => input.type === Blockly.inputs.inputTypes.STATEMENT,
+                          ),
+                )
+                .sort((a, b) => a.getHeightWidth().width - b.getHeightWidth().width)[0] ?? null
+        )
+    }
+
+    /** Where a slot's new block would have its top left, in workspace units. */
+    const ghostOrigin = (slot, shape) => {
+        const pair =
+            slot.side === 'after'
+                ? [slot.block.nextConnection, shape.previousConnection]
+                : slot.side === 'before'
+                  ? [slot.block.previousConnection, shape.nextConnection]
+                  : slot.side === 'inside'
+                    ? [slot.connection, shape.previousConnection]
+                    : [slot.connection, shape.outputConnection]
+        const offset = pair[1].getOffsetInBlock()
+        return { x: pair[0].x - offset.x, y: pair[0].y - offset.y }
+    }
+
+    /**
+     * The ghost: the outline of a block of the slot's shape, see-through
+     * and dashed, where the new block's connection would meet the slot,
+     * with a + on it. A plain box where no such block is listed.
+     */
     const showGhost = (slot) => {
         dropGhost()
-        const box = slotBox(slot)
+        const canvas = Canvas.getBoundingClientRect()
+        const shape = ghostShapeFor(slot)
+        const outline = shape?.pathObject?.svgPath
+        if (!shape || !outline) {
+            const box = slotBox(slot)
+            const at = Blockly.utils.svgMath.wsToScreenCoordinates(
+                workspace,
+                new Blockly.utils.Coordinate(box.x, box.y),
+            )
+            Ghost = el(
+                'div',
+                slot.side === 'input' ? 'block-ghost block-ghost--socket' : 'block-ghost',
+                lucide('plus', slot.side === 'input' ? 14 : 20),
+            )
+            Object.assign(Ghost.style, {
+                left: `${at.x - canvas.left}px`,
+                top: `${at.y - canvas.top}px`,
+                width: `${box.w * workspace.scale}px`,
+                height: `${box.h * workspace.scale}px`,
+            })
+            Canvas.append(Ghost)
+            return
+        }
+        Ghost = el('div', 'block-ghost block-ghost--shape')
+        const svg = document.createElementNS(SVG_NS, 'svg')
+        const path = document.createElementNS(SVG_NS, 'path')
+        path.setAttribute('d', outline.getAttribute('d'))
+        svg.append(path)
+        Ghost.append(svg, el('span', 'block-ghost__plus', lucide('plus', 18)))
+        Canvas.append(Ghost)
+        // measured on the page, in the block's own units
+        const bbox = path.getBBox()
+        const pad = 3
+        const box = [bbox.x - pad, bbox.y - pad, bbox.width + pad * 2, bbox.height + pad * 2]
+        svg.setAttribute('viewBox', box.join(' '))
+        const origin = ghostOrigin(slot, shape)
         const at = Blockly.utils.svgMath.wsToScreenCoordinates(
             workspace,
-            new Blockly.utils.Coordinate(box.x, box.y),
+            new Blockly.utils.Coordinate(origin.x + box[0], origin.y + box[1]),
         )
-        const canvas = Canvas.getBoundingClientRect()
-        Ghost = el('div', 'block-ghost', lucide('plus', 20))
+        const scale = workspace.scale
         Object.assign(Ghost.style, {
             left: `${at.x - canvas.left}px`,
             top: `${at.y - canvas.top}px`,
-            width: `${box.w * workspace.scale}px`,
-            height: `${box.h * workspace.scale}px`,
+            width: `${box[2] * scale}px`,
+            height: `${box[3] * scale}px`,
         })
-        Canvas.append(Ghost)
+        svg.setAttribute('width', String(box[2] * scale))
+        svg.setAttribute('height', String(box[3] * scale))
     }
     const onKey = (event) => {
         if (!Menu) {
@@ -1547,7 +1629,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 at.x >= connection.x - 14 &&
                 at.x <= connection.x + 40 &&
                 at.y >= connection.y - 10 &&
-                at.y <= connection.y + 34
+                at.y <= connection.y + 28
             ) {
                 return { block, side: 'input', connection }
             }
@@ -2443,13 +2525,18 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         // on the empty canvas, only a click just over or under a block
         // opens a ring (its other tools are buttons)
         if (event.targetType === 'workspace') {
-            // (an empty socket's gap is canvas, not block)
-            const socket = workspace
-                .getAllBlocks(false)
-                .filter((block) => !block.isShadow())
-                .map((block) => socketAt(block, press))
-                .find(Boolean)
-            const slot = socket ?? slotAt(press)
+            // inside a C-shape's mouth first; then an empty socket (its gap
+            // is canvas, not block); then over or under a block
+            const near = slotAt(press)
+            const socket =
+                near?.side === 'inside'
+                    ? null
+                    : workspace
+                          .getAllBlocks(false)
+                          .filter((block) => !block.isShadow())
+                          .map((block) => socketAt(block, press))
+                          .find(Boolean)
+            const slot = socket ?? near
             if (slot) {
                 slotMenu(slot)
             }
