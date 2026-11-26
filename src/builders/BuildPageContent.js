@@ -190,6 +190,7 @@ export default (
         ExportButton,
         MinimapToggle,
         button(
+            { type: 'button', class: 'keep-simplified' },
             'Switch Editor',
             on('click', () => switchEditor()),
         ),

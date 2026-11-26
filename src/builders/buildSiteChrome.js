@@ -13,6 +13,7 @@ import {
     COOL_PALETTE,
     WARM_PALETTE,
     createMosaic,
+    setMosaicPictures,
 } from '../helpers/mosaicHelper'
 
 /** The main PROTO site, where the logo links to. */
@@ -113,6 +114,8 @@ export const buildSiteNav = ({
     pinned = [],
     links = [],
 }) => {
+    // (the same mosaics, faint, behind panels: styles.css)
+    setMosaicPictures()
     const Controls = span(
         { class: 'site-nav__controls', id: 'site-nav-controls' },
         ...controls,

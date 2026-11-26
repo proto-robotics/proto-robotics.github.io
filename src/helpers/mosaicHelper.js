@@ -332,3 +332,38 @@ export const createMosaic = ({
 
     return svg
 }
+
+/* ---------- pictures for panels ---------- */
+
+/**
+ * A mosaic as a CSS picture (`url(...)`), faint: a band along a panel's
+ * top (`turned` stands it on its end, for a tall column's top or bottom).
+ * @returns {string}
+ */
+const mosaicPicture = ({ side, seed, palette, cols, rows, turned = false, opacity = 0.28 }) => {
+    const band = createMosaic({ side, seed, palette, rows, minCols: cols, maxCols: cols, widthFraction: 0 })
+    const width = Number(band.getAttribute('width'))
+    const height = Number(band.getAttribute('height'))
+    const svg = turned
+        ? `<svg xmlns="${SVG_NS}" width="${height}" height="${width}" viewBox="0 0 ${height} ${width}" opacity="${opacity}">` +
+          `<g transform="translate(${height} 0) rotate(90)">${band.innerHTML}</g></svg>`
+        : `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" opacity="${opacity}">${band.innerHTML}</svg>`
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+}
+
+/**
+ * Puts the panels' mosaic pictures on the page as CSS variables, once:
+ * --mosaic-warm and --mosaic-cool (bands for a panel's top corners, as the
+ * top bar's), --mosaic-warm-tall and --mosaic-cool-tall (for a column's
+ * top and bottom). styles.css lays them out and fades them to white.
+ */
+export const setMosaicPictures = () => {
+    const root = document.documentElement
+    if (root.style.getPropertyValue('--mosaic-warm')) return
+    const warm = { side: 'left', seed: 77, palette: WARM_PALETTE }
+    const cool = { side: 'right', seed: 42, palette: COOL_PALETTE }
+    root.style.setProperty('--mosaic-warm', mosaicPicture({ ...warm, cols: 14, rows: 4 }))
+    root.style.setProperty('--mosaic-cool', mosaicPicture({ ...cool, cols: 12, rows: 4 }))
+    root.style.setProperty('--mosaic-warm-tall', mosaicPicture({ ...warm, cols: 9, rows: 6, turned: true }))
+    root.style.setProperty('--mosaic-cool-tall', mosaicPicture({ ...cool, cols: 9, rows: 6, turned: true }))
+}

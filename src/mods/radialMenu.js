@@ -38,7 +38,7 @@ import { toggleBlockDisabled } from './clickModes'
 import { dragLocks } from './mods'
 import { addNote, addNoteBy, noteLinked, unlinkNote } from './notes'
 import { insideLoop } from './stepBlocks'
-import { COOL_PALETTE, WARM_PALETTE, createMosaic } from '../helpers/mosaicHelper'
+import { setMosaicPictures } from '../helpers/mosaicHelper'
 
 // ---- icons (Lucide, ISC licence: lucide.dev) --------------------------------
 
@@ -2591,20 +2591,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     const Column = el('nav', 'canvas-categories')
     Column.setAttribute('aria-label', 'Block categories')
     Canvas.append(Column)
-    // the top bar's round-shape mosaics, at the column's top (warm) and
-    // bottom (cool), as pictures behind it (styles.css fades them out)
-    // (made as the bar's band, then stood on its end: thick at the
-    // column's end, thinning toward its middle)
-    const mosaicPicture = (options) => {
-        const band = createMosaic({ rows: 6, minCols: 9, maxCols: 9, widthFraction: 0, ...options })
-        const length = Number(band.getAttribute('width'))
-        const across = Number(band.getAttribute('height'))
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${across}" height="${length}" viewBox="0 0 ${across} ${length}" opacity="0.28">` +
-            `<g transform="translate(${across} 0) rotate(90)">${band.innerHTML}</g></svg>`
-        return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
-    }
-    Column.style.setProperty('--mosaic-top', mosaicPicture({ side: 'left', seed: 77, palette: WARM_PALETTE }))
-    Column.style.setProperty('--mosaic-bottom', mosaicPicture({ side: 'right', seed: 42, palette: COOL_PALETTE }))
+    // the top bar's round-shape mosaics at the column's ends (styles.css)
+    setMosaicPictures()
     const columnButton = (name, colour, picture, act) => {
         const Button = el('button', 'canvas-category')
         Button.type = 'button'
