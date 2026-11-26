@@ -2486,7 +2486,19 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     requestAnimationFrame(() => {
         fillColumn()
         greyColumn()
+        fitColumn()
     })
+
+    /** Zooms the column out just enough that all of it fits the canvas. */
+    const fitColumn = () => {
+        Column.style.zoom = ''
+        const room = Canvas.getBoundingClientRect().height - 126
+        const needs = Column.scrollHeight
+        if (room > 0 && needs > room) {
+            Column.style.zoom = String(Math.max(0.55, room / needs))
+        }
+    }
+    window.addEventListener('resize', fitColumn)
 
     /**
      * Greys the column's buttons that would show nothing: with the panel
@@ -2671,6 +2683,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
         document.removeEventListener('pointerup', onNoteUp, true)
         Column.remove()
+        window.removeEventListener('resize', fitColumn)
         ViewButton.remove()
         document.removeEventListener('keydown', onKey)
         document.removeEventListener('pointermove', onSlide, true)
