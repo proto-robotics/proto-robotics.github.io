@@ -377,6 +377,10 @@ export const startNotes = (workspace, onChange) => {
     const links = linksOf(workspace)
     const lines = svg('g', { class: 'protoNoteLinks' })
     workspace.getCanvas().insertBefore(lines, workspace.getCanvas().firstChild)
+    // links to a block inside another (in a C-shape or a socket) cross the
+    // blocks round it, so they go over the blocks, with an outline
+    const linesOver = svg('g', { class: 'protoNoteLinks protoNoteLinks--over' })
+    workspace.getBubbleCanvas().insertBefore(linesOver, workspace.getBubbleCanvas().firstChild)
     const overlay = svg(
         'g',
         { class: 'protoNoteOverlay' },
@@ -401,6 +405,7 @@ export const startNotes = (workspace, onChange) => {
     /** Draws every link again; drops the links whose note or block is gone. */
     const draw = () => {
         lines.replaceChildren()
+        linesOver.replaceChildren()
         let dropped = false
         for (const [id, link] of links) {
             const note = workspace.getCommentById(id)
@@ -427,11 +432,19 @@ export const startNotes = (workspace, onChange) => {
                 r.x + r.w > Math.min(rect.x, by.x) - 300 &&
                 r.y < Math.max(rect.y + rect.h, by.y + by.h) + 300 &&
                 r.y + r.h > Math.min(rect.y, by.y) - 300
+            // a block inside another: the blocks it sits in (and before it
+            // in their stacks) are crossed, not gone round
+            const inner = Boolean(block.getSurroundParent())
+            const round = new Set()
+            for (let up = block.getParent(); up; up = up.getParent()) round.add(up)
             const others = workspace
                 .getAllBlocks(false)
                 .filter(
                     (other) =>
-                        other !== block && !other.isShadow() && !other.isInsertionMarker(),
+                        other !== block &&
+                        !round.has(other) &&
+                        !other.isShadow() &&
+                        !other.isInsertionMarker(),
                 )
                 .map(blockRect)
                 .filter(near)
@@ -457,23 +470,25 @@ export const startNotes = (workspace, onChange) => {
             const from = { x: snap.x, y: snap.y }
             const turns = way?.turns ?? []
             const to = way?.to ?? nearestOnEdge(by, from)
-            svg(
-                'path',
-                {
-                    class: 'protoNoteLink',
-                    d: curveThrough([from, ...turns, to]),
-                },
-                lines,
-            )
+            const layer = inner ? linesOver : lines
+            const d = curveThrough([from, ...turns, to])
+            if (inner) {
+                // a white outline under it, to see it over the blocks
+                svg('path', { class: 'protoNoteLinkHalo', d }, layer)
+                for (const end of [from, to]) {
+                    svg('circle', { class: 'protoNoteEndHalo', cx: end.x, cy: end.y, r: 6 }, layer)
+                }
+            }
+            svg('path', { class: 'protoNoteLink', d }, layer)
             svg(
                 'circle',
                 { class: 'protoNoteEnd', cx: from.x, cy: from.y, r: 4 },
-                lines,
+                layer,
             )
             svg(
                 'circle',
                 { class: 'protoNoteEnd', cx: to.x, cy: to.y, r: 4 },
-                lines,
+                layer,
             )
         }
         if (dropped) {
@@ -643,6 +658,7 @@ export const startNotes = (workspace, onChange) => {
         window.removeEventListener('pointerup', onUp, true)
         workspace.removeChangeListener(onEvent)
         lines.remove()
+        linesOver.remove()
         overlay.remove()
     }
 }

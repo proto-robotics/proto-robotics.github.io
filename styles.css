@@ -1324,6 +1324,22 @@
         stroke-linecap: round;
     }
 
+    /* over the blocks (to a block inside another): a white outline */
+    .protoNoteLinkHalo {
+        fill: none;
+        stroke: #fff;
+        stroke-width: 6;
+        stroke-linecap: round;
+    }
+
+    .protoNoteEndHalo {
+        fill: #fff;
+    }
+
+    .protoNoteLinks--over {
+        pointer-events: none;
+    }
+
     .protoNoteDraft {
         stroke-dasharray: 6 5;
     }
