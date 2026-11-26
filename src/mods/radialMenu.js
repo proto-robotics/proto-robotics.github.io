@@ -2311,16 +2311,16 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     label: block.isCollapsed() ? 'Expand' : 'Collapse',
                     act: grouped(() => block.setCollapsed(!block.isCollapsed())),
                 },
-                // the whole stack it is in, top to bottom, as one undo step
+                // this block and every block under it, as one undo step (the
+                // blocks above it stay)
                 {
                     icon: 'trash',
                     label: 'Delete Stack',
                     colour: DELETE_COLOUR,
                     act: doThen(() => {
-                        const top = block.getRootBlock()
                         Blockly.Events.setGroup(true)
                         try {
-                            if (!top.isDisposed()) top.dispose(false, true)
+                            if (!block.isDisposed()) block.dispose(false, true)
                         } finally {
                             Blockly.Events.setGroup(false)
                         }
