@@ -3161,11 +3161,11 @@
            further when it still does not fit) */
         max-height: calc(100% - 126px);
         padding: 4px 3px;
-        /* square at the top, a little rounded at the bottom: a clear grey
-           outline, then the hard grey edge under the top bar's pills (both
-           shadows, so they meet cleanly at the corners) */
+        /* a little rounded: a clear grey outline, then the hard grey edge
+           under the top bar's pills (both shadows, so they meet cleanly at
+           the corners) */
         border: none;
-        border-radius: 0 0 8px 8px;
+        border-radius: 8px;
         background: #fff;
         box-shadow: 0 0 0 1.5px var(--gray-brand), var(--edge);
         scrollbar-width: none;
