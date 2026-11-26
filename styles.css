@@ -2938,10 +2938,12 @@
    small wheels at the sides, a ripple where the canvas was clicked, and a
    ring pulsing around a clicked block. */
 @layer layout {
+    /* it covers nothing: only its own parts take the pointer */
     .wheel-menu {
         position: absolute;
         inset: 0;
         z-index: 40;
+        pointer-events: none;
         --colour: var(--red);
         animation: wheel-fade 160ms ease-out;
     }
@@ -2949,7 +2951,59 @@
     .wheel-backdrop {
         position: absolute;
         inset: 0;
-        background: rgba(33, 36, 44, 0.28);
+        background: rgba(33, 36, 44, 0.16);
+    }
+
+    .wheel-tabs,
+    .wheel-close,
+    .wheel-back {
+        pointer-events: auto;
+    }
+
+    /* Add Block, top left, and View, bottom right: buttons on the canvas
+       that open a ring from themselves */
+    .canvas-ring-button {
+        position: absolute;
+        /* over the menus, so a press on it again closes its ring */
+        z-index: 45;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0;
+        border: 3px solid #fff;
+        border-radius: 999px;
+        color: #fff;
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.25), 0 6px 14px rgba(33, 36, 44, 0.18);
+        font-size: 16px;
+        font-weight: 800;
+        cursor: pointer;
+        transition: scale 100ms ease;
+    }
+
+    body.simplified .canvas-ring-button {
+        display: flex;
+    }
+
+    .canvas-ring-button:hover,
+    .canvas-ring-button.is-open {
+        scale: 1.05;
+    }
+
+    .canvas-add-button {
+        top: 14px;
+        left: 14px;
+        height: 50px;
+        padding: 0 20px 0 14px;
+        background: #34b27d;
+    }
+
+    .canvas-view-button {
+        right: 96px;
+        bottom: 28px;
+        width: 54px;
+        height: 54px;
+        background: #8b5cf6;
     }
 
     .wheel-stage {
