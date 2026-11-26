@@ -107,7 +107,7 @@ const PREVIEW_ROOM = 64
 /** The rings' wedge colour when a button has none of its own. */
 const RING_COLOUR = '#6B7280'
 /** View's wedge. */
-const VIEW_COLOUR = '#8B5CF6'
+const VIEW_COLOUR = RING_COLOUR
 /** Note's wedge: a sticky note's yellow. */
 const NOTE_COLOUR = '#E2B32B'
 /** Help's wedge. */
@@ -2230,6 +2230,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             {
                 icon: 'note',
                 label: 'Note',
+                // the gold of Note in the categories
+                colour: NOTE_COLOUR,
                 // by the block on the side nearest the ring's middle,
                 // already linked to it
                 act: () => {
