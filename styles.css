@@ -1769,6 +1769,8 @@
     /* a block picked up or being dragged, and the outline showing where it
        will snap: blue, so they never look like the gold running block below
        (Blockly's own colour for both is yellow) */
+    /* in Select, the blocks under a pick (they go with it) are lit too */
+    .proto-picked-part > .blocklyPath,
     .blocklySelected > .blocklyPath {
         stroke: #6395cf !important;
         stroke-width: 3px !important;

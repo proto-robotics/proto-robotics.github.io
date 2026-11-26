@@ -1787,9 +1787,32 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             return true
         })
     }
+    /**
+     * A pick takes its block and all under it (the blocks after it in its
+     * stack, those in its mouths and slots): they move with it. Each of
+     * those is lit like the pick, so the whole of what is picked shows.
+     */
+    const markPicked = () => {
+        const lit = new Set()
+        if (SelectBar) {
+            for (const block of selection()) {
+                for (const part of block.getDescendants(false)) {
+                    if (part !== block && !part.isShadow()) lit.add(part)
+                }
+            }
+        }
+        for (const block of workspace.getAllBlocks(false)) {
+            block.getSvgRoot()?.classList.toggle('proto-picked-part', lit.has(block))
+        }
+    }
+
     const refreshSelectBar = () => {
+        markPicked()
         if (!SelectBar) return
-        const count = selection().length
+        // every block that goes with the picks, as lit
+        const count = new Set(
+            selection().flatMap((block) => block.getDescendants(false).filter((part) => !part.isShadow())),
+        ).size
         SelectBar.querySelector('.select-bar__count').textContent =
             count === 1 ? '1 block picked' : `${count} blocks picked`
         SelectBar.querySelectorAll('[data-needs-pick]').forEach((Button) => {
@@ -1803,6 +1826,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerdown', SelectBar.dragPicks, true)
         SelectBar.remove()
         SelectBar = null
+        markPicked()
         workspace.removeChangeListener(refreshSelectBar)
         const controls = hooks.multiselect?.()?.controls_
         // let go of every pick first, so none stays lit, or is picked still
