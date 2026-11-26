@@ -71,10 +71,7 @@
     }
 
     /* a panel with the top bar's mosaics in its top corners, faint, fading
-       to white downward as the bar's do (mosaicHelper.js; the block
-       panel's in shades of its category's colour, radialMenu.js). Set on
-       each panel, so a panel's own pictures are the ones it uses. */
-    .block-grid__panel,
+       to white downward as the bar's do (mosaicHelper.js) */
     dialog.popup-dialog.devices-dialog {
         --panel-mosaic:
             linear-gradient(180deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.55) 45px, #fff 85px),
@@ -3165,21 +3162,7 @@
         max-height: calc(100% - 126px);
         padding: 4px 3px;
         border-radius: 14px;
-        /* the top bar's mosaics (radialMenu.js), faint, fading to white
-           toward the middle, as the bar's fade toward its bottom */
-        background:
-            linear-gradient(
-                180deg,
-                rgba(255, 255, 255, 0) 0,
-                rgba(255, 255, 255, 0.6) 70px,
-                #fff 120px,
-                #fff calc(100% - 120px),
-                rgba(255, 255, 255, 0.6) calc(100% - 70px),
-                rgba(255, 255, 255, 0) 100%
-            ),
-            var(--mosaic-warm-tall, none) center top / 100% auto no-repeat,
-            var(--mosaic-cool-tall, none) center bottom / 100% auto no-repeat,
-            #fff;
+        background: rgba(255, 255, 255, 0.94);
         box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 6px 16px rgba(33, 36, 44, 0.12);
         scrollbar-width: none;
     }
@@ -3196,11 +3179,6 @@
 
     .canvas-categories img {
         -webkit-user-drag: none;
-    }
-
-    /* the names read over the mosaics, as the top bar's do */
-    .canvas-categories .canvas-category > span:last-child {
-        text-shadow: 0 0 4px #fff, 0 0 8px #fff;
     }
 
     .canvas-categories .canvas-category {
@@ -3314,7 +3292,7 @@
         width: 100%;
         border-top: 6px solid var(--colour);
         border-radius: 14px;
-        background: var(--panel-mosaic);
+        background: rgba(255, 255, 255, 0.97);
         box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 10px 26px rgba(33, 36, 44, 0.2);
     }
 

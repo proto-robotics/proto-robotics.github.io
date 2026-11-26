@@ -38,7 +38,6 @@ import { toggleBlockDisabled } from './clickModes'
 import { dragLocks } from './mods'
 import { addNote, addNoteBy, noteLinked, unlinkNote } from './notes'
 import { insideLoop } from './stepBlocks'
-import { mosaicPicturesIn, setMosaicPictures } from '../helpers/mosaicHelper'
 
 // ---- icons (Lucide, ISC licence: lucide.dev) --------------------------------
 
@@ -2591,8 +2590,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     const Column = el('nav', 'canvas-categories')
     Column.setAttribute('aria-label', 'Block categories')
     Canvas.append(Column)
-    // the top bar's round-shape mosaics at the column's ends (styles.css)
-    setMosaicPictures()
     const columnButton = (name, colour, picture, act) => {
         const Button = el('button', 'canvas-category')
         Button.type = 'button'
@@ -2708,14 +2705,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             current = name
             const tab = tabs.find((each) => each.name === name)
             const look = categories().find((each) => each.name === name)
-            const colour = tab?.colour ?? look?.colour ?? RING_COLOUR
-            Grid.style.setProperty('--colour', colour)
-            // its mosaics in shades of its colour
-            if (/^#[0-9a-f]{6}$/i.test(colour)) {
-                const pictures = mosaicPicturesIn(colour)
-                Grid.style.setProperty('--mosaic-warm', pictures.left)
-                Grid.style.setProperty('--mosaic-cool', pictures.right)
-            }
+            Grid.style.setProperty('--colour', tab?.colour ?? look?.colour ?? RING_COLOUR)
             for (const Button of Column.children) {
                 Button.classList.toggle('is-open', Button.dataset.tab === name)
             }
