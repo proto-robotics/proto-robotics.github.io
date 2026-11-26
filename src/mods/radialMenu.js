@@ -29,7 +29,7 @@
 
 import * as Blockly from 'blockly'
 
-import { categoryLooks, loopBlockTypes, stepBlockTypes } from '../libraries/engine'
+import { blockEntries, categoryLooks, loopBlockTypes, stepBlockTypes } from '../libraries/engine'
 import { clipboardStacks, copyToClipboard } from '../helpers/clipboardHelper'
 import { openCheatSheetDrawerEvent } from '../helpers/cheatSheetDrawerHelper'
 import { showToast } from '../helpers/toastHelper'
@@ -1911,38 +1911,23 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
 
     // a click just over or under a block: a ghost there, and Add Block
+    // A click just over or under a block: no ring. A ghost shows where a
+    // block will go, and the block panel opens on the category of the
+    // block by it, with only what fits there; a click on one puts it in.
     const slotMenu = (slot) => {
-        const box = slotBox(slot)
-        const right = Blockly.utils.svgMath.wsToScreenCoordinates(
-            workspace,
-            new Blockly.utils.Coordinate(box.x + box.w, box.y + box.h / 2),
-        )
-        anchor = { x: right.x + 140, y: right.y }
-        ring(
-            [
-                {
-                    icon: 'puzzle',
-                    label: 'Add Block',
-                    colour: '#34B27D',
-                    opens: true,
-                    act: () => {
-                        const tabs = tabsFor((block) => slotFits(slot, block))
-                        if (!tabs.length) {
-                            close()
-                            showToast('info', 'No block fits there')
-                            return
-                        }
-                        const start = tabs.some((tab) => tab.name === lastTab) ? lastTab : tabs[0].name
-                        blockGrid(tabs, (block) => {
-                            close()
-                            placeInSlot(block, slot)
-                        }, start)
-                    },
-                },
-            ],
-            { icon: 'x', label: 'Close', act: close },
-        )
+        const tabs = tabsFor((block) => slotFits(slot, block))
+        if (!tabs.length) {
+            close()
+            showToast('info', 'No block fits there')
+            return
+        }
+        const own = blockEntries[slot.block.type]?.category?.name
+        const start = [own, lastTab].find((name) => tabs.some((tab) => tab.name === name)) ?? tabs[0].name
         showGhost(slot)
+        blockGrid(tabs, (block) => {
+            close()
+            placeInSlot(block, slot)
+        }, start)
     }
 
     // a click on a note: take its link off, or delete it
