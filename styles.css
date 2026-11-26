@@ -2953,8 +2953,8 @@
         pointer-events: auto;
     }
 
-    /* ---- the rings: Change and Add Block, then the categories ---- */
-
+    /* ---- the rings: Change and Add Block, then the categories ----
+       small wheels at the press, drawn like the block wheel */
     .radial-menu {
         position: absolute;
         z-index: 40;
@@ -2962,87 +2962,100 @@
         height: 0;
     }
 
-    .radial-middle,
-    .radial-item {
+    .ring-wheel .wheel {
+        animation: wheel-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+
+    .ring-wheel__rim {
+        fill: #3d424d;
+    }
+
+    .ring-wheel__wedge {
+        fill: color-mix(in srgb, var(--colour) 78%, #fff);
+        stroke: #fff;
+        stroke-opacity: 0.6;
+    }
+
+    .ring-wheel__wedge:hover,
+    .ring-wheel__wedge.radial-hover {
+        fill: color-mix(in srgb, var(--colour) 40%, #fff);
+    }
+
+    .ring-wheel__item {
         position: absolute;
-        left: 0;
-        top: 0;
-        padding: 0;
-        border: none;
-        background: none;
-        box-shadow: none;
-    }
-
-    .radial-middle {
-        display: grid;
-        place-items: center;
-        width: 40px;
-        height: 40px;
         translate: -50% -50%;
-        border-radius: 50%;
-        border: 1px solid var(--line);
-        background: #fff;
-        color: var(--text-muted);
-        box-shadow: var(--edge), var(--halo);
-        animation: radial-pop 160ms ease-out;
-    }
-
-    .radial-item {
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: 4px;
-        translate: calc(-50% + var(--x)) calc(-28px + var(--y));
-        animation: radial-out 200ms ease-out var(--delay) backwards;
+        padding: 0;
+        border: none;
+        background: none;
+        box-shadow: none;
+        pointer-events: none;
+        animation: wheel-tile-in 200ms ease-out var(--delay) backwards;
     }
 
-    .radial-bubble {
+    .ring-wheel__tile {
         display: grid;
         place-items: center;
-        width: 52px;
-        height: 52px;
-        border-radius: 50%;
-        border: 2px solid #fff;
-        background: var(--colour, var(--red));
+        width: 46px;
+        height: 46px;
+        border-radius: 10px;
+        background: #fff;
+        color: color-mix(in srgb, var(--colour) 85%, #000);
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.22);
+        transition: scale 100ms ease;
+    }
+
+    .ring-wheel__tile img {
+        width: 36px;
+        height: 36px;
+    }
+
+    .ring-wheel__label {
         color: #fff;
-        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.18), var(--halo);
-        transition: scale 120ms ease;
+        font-size: 12px;
+        font-weight: 800;
+        white-space: nowrap;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
     }
 
-    .radial-bubble img {
-        width: 40px;
-        height: 40px;
-    }
-
-    .radial-item:hover .radial-bubble,
-    .radial-item.radial-hover .radial-bubble,
-    .radial-item:focus-visible .radial-bubble {
-        scale: 1.1;
-    }
-
-    .radial-label {
+    /* lit up, the wedge is pale: the name goes on a dark pill */
+    .ring-wheel__item.is-hover .ring-wheel__label,
+    .ring-wheel__item:focus-visible .ring-wheel__label {
         padding: 1px 8px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.95);
-        box-shadow: var(--halo);
-        color: var(--text);
-        font-size: 12px;
-        font-weight: 700;
-        white-space: nowrap;
+        background: #2b2f38;
+        text-shadow: none;
     }
 
-    @keyframes radial-pop {
-        from {
-            opacity: 0;
-            scale: 0.6;
-        }
+    .ring-wheel__item.is-hover .ring-wheel__tile,
+    .ring-wheel__item:focus-visible .ring-wheel__tile {
+        scale: 1.12;
+        outline: 3px solid #fff;
     }
 
-    @keyframes radial-out {
-        from {
-            opacity: 0;
-            translate: -50% -28px;
-        }
+    .ring-wheel__hub {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        translate: -50% -50%;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        border: 5px solid #3d424d;
+        border-radius: 50%;
+        background: #fff;
+        color: #2b2f38;
+        box-shadow: inset 0 -4px 0 rgba(33, 36, 44, 0.08);
+        cursor: pointer;
+        transition: scale 100ms ease;
+    }
+
+    .ring-wheel__hub:hover,
+    .ring-wheel__hub.radial-hover {
+        scale: 1.08;
     }
 
     .wheel-back {
@@ -3422,8 +3435,8 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .radial-middle,
-        .radial-item,
+        .ring-wheel .wheel,
+        .ring-wheel__item,
         .wheel-menu,
         .wheel,
         .wheel-tile {

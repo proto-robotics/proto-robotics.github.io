@@ -78,6 +78,13 @@ const SLOTS = 8
 /** The room over the wheel for the block under the pointer, full size. */
 const PREVIEW_ROOM = 64
 
+/** The rings' wedge colour when a button has none of its own. */
+const RING_COLOUR = '#6B7280'
+/** Add Block's wedge: green, for adding. */
+const ADD_COLOUR = '#34B27D'
+/** Delete's wedge: red, for taking away. */
+const DELETE_COLOUR = '#E5484D'
+
 /** The tab the wheel last showed, opened again next time if offered. */
 let lastTab = null
 
@@ -538,9 +545,11 @@ export const startRadialMenu = (workspace, Canvas) => {
             return
         }
         hovered?.classList.remove('radial-hover')
+        hovered?.radialItem?.classList.remove('is-hover')
         clearTimeout(dwellTimer)
         hovered = Button
         Button?.classList.add('radial-hover')
+        Button?.radialItem?.classList.add('is-hover')
         if (Button?.dataset.radial === 'opens') {
             dwellTimer = setTimeout(() => {
                 if (holding && hovered === Button && Button.isConnected) {
@@ -593,8 +602,10 @@ export const startRadialMenu = (workspace, Canvas) => {
     document.addEventListener('pointerup', onLetGo, true)
 
     /**
-     * Opens the menu at the press, showing a ring of buttons around a
-     * middle one.
+     * Opens a small wheel at the press, like the block wheel: a wedge for
+     * each button, with its icon on a white tile and its name, round a
+     * white hub that is the middle button (Close or Back). The whole wedge
+     * is the button.
      * @param {{icon?: string, image?: string, label: string,
      *     colour?: string, act: () => void, opens?: boolean}[]} items
      *     `opens` marks one that opens another ring (see wire).
@@ -602,51 +613,81 @@ export const startRadialMenu = (workspace, Canvas) => {
      */
     const ring = (items, middle) => {
         close()
-        Menu = el('div', 'radial-menu')
-        const step = Math.min(360 / items.length, 60)
-        const radius = Math.max(76, 84 / ((step * Math.PI) / 180))
+        Menu = el('div', 'radial-menu ring-wheel')
+        const count = items.length
+        const radius = count <= 2 ? 124 : count <= 4 ? 130 : 150
+        const hub = radius * 0.34
         const box = Canvas.getBoundingClientRect()
-        const reach = radius + 48
+        const reach = radius + 10
         const { x, y } = local(press)
         const cx = Math.min(Math.max(x, reach), box.width - reach)
         const cy = Math.min(Math.max(y, reach), box.height - reach)
         Menu.style.left = `${cx}px`
         Menu.style.top = `${cy}px`
 
-        const Middle = el('button', 'radial-middle', lucide(middle.icon))
-        Middle.type = 'button'
-        Middle.title = middle.label
-        Middle.setAttribute('aria-label', middle.label)
-        wire(Middle, middle.act)
-        Menu.append(Middle)
+        const Wheel = el('div', 'wheel ring-wheel__disc')
+        Wheel.style.width = Wheel.style.height = `${radius * 2}px`
+        const Disc = document.createElementNS(SVG_NS, 'svg')
+        Disc.setAttribute('class', 'wheel-disc')
+        Disc.setAttribute('viewBox', `${-radius} ${-radius} ${radius * 2} ${radius * 2}`)
+        const Rim = document.createElementNS(SVG_NS, 'circle')
+        Rim.setAttribute('class', 'wheel-rim ring-wheel__rim')
+        Rim.setAttribute('r', String(radius - 1))
+        Disc.append(Rim)
+        Wheel.append(Disc)
 
-        const start = -90 - (step * (items.length - 1)) / 2
+        // two buttons sit left and right; more start at the top
+        const step = (2 * Math.PI) / count
+        const first = count === 2 ? Math.PI : -Math.PI / 2
+        const middleOut = (hub + radius) / 2 + 2
         items.forEach((item, index) => {
-            const angle = ((start + step * index) * Math.PI) / 180
-            const Item = el('button', 'radial-item')
-            Item.type = 'button'
-            Item.style.setProperty('--x', `${Math.cos(angle) * radius}px`)
-            Item.style.setProperty('--y', `${Math.sin(angle) * radius}px`)
-            Item.style.setProperty('--delay', `${index * 25}ms`)
-            const Bubble = el(
-                'span',
-                'radial-bubble',
-                item.icon ? lucide(item.icon) : '',
+            const angle = first + index * step
+            const colour = item.colour ?? RING_COLOUR
+            const Wedge = document.createElementNS(SVG_NS, 'path')
+            Wedge.setAttribute(
+                'd',
+                wedgePath(hub, radius - 4, angle - step / 2, angle + step / 2),
             )
+            Wedge.setAttribute('class', 'wheel-wedge ring-wheel__wedge')
+            Wedge.style.setProperty('--colour', colour)
+            Disc.append(Wedge)
+
+            const Item = el('button', 'ring-wheel__item')
+            Item.type = 'button'
+            Item.setAttribute('aria-label', item.label)
+            Item.style.left = `${radius + Math.cos(angle) * middleOut}px`
+            Item.style.top = `${radius + Math.sin(angle) * middleOut}px`
+            Item.style.setProperty('--colour', colour)
+            Item.style.setProperty('--delay', `${index * 25}ms`)
+            const Tile = el('span', 'ring-wheel__tile', item.icon ? lucide(item.icon, 24) : '')
             if (item.image) {
                 const Image = el('img')
                 Image.src = item.image
                 Image.alt = ''
-                Bubble.append(Image)
+                Tile.append(Image)
             }
-            if (item.colour) {
-                Bubble.style.setProperty('--colour', item.colour)
-            }
-            Item.append(Bubble, el('span', 'radial-label'))
+            Item.append(Tile, el('span', 'ring-wheel__label'))
             Item.lastChild.textContent = item.label
+            Wheel.append(Item)
+
+            // the wedge takes the pointer (the tile on it does not); the
+            // tile is the button for the keyboard
+            Wedge.radialItem = Item
+            wire(Wedge, item.act, item.opens)
             wire(Item, item.act, item.opens)
-            Menu.append(Item)
+            Wedge.addEventListener('pointerenter', () => Item.classList.add('is-hover'))
+            Wedge.addEventListener('pointerleave', () => Item.classList.remove('is-hover'))
         })
+
+        const Middle = el('button', 'radial-middle ring-wheel__hub', lucide(middle.icon, 26))
+        Middle.type = 'button'
+        Middle.title = middle.label
+        Middle.setAttribute('aria-label', middle.label)
+        Middle.style.width = Middle.style.height = `${hub * 2}px`
+        wire(Middle, middle.act)
+        Wheel.append(Middle)
+
+        Menu.append(Wheel)
         Canvas.append(Menu)
         armUnderPointer()
     }
@@ -1117,6 +1158,7 @@ export const startRadialMenu = (workspace, Canvas) => {
             {
                 icon: 'trash',
                 label: 'Delete',
+                colour: DELETE_COLOUR,
                 act: doThen(() => {
                     Blockly.Events.setGroup(true)
                     block.checkAndDelete()
@@ -1171,6 +1213,7 @@ export const startRadialMenu = (workspace, Canvas) => {
                 {
                     icon: 'plus',
                     label: 'Add Block',
+                    colour: ADD_COLOUR,
                     opens: true,
                     act: () => categoriesMenu(null, spaceMenu),
                 },
@@ -1196,6 +1239,7 @@ export const startRadialMenu = (workspace, Canvas) => {
                 {
                     icon: 'plus',
                     label: 'Add Block',
+                    colour: ADD_COLOUR,
                     opens: true,
                     act: () => categoriesMenu(block, back),
                 },
