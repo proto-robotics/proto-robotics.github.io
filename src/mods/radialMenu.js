@@ -975,6 +975,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     /** How far the pointer moves after a ring opens before it counts. */
     const SETTLE = 12
 
+    /** When the last press (of any pointer) began. */
+    let lastPressAt = 0
+    const notePress = () => {
+        lastPressAt = performance.now()
+    }
+    document.addEventListener('pointerdown', notePress, true)
+
     /** Whether a press that opened a ring is still held. */
     let holding = false
     /** The button that press was on (its own release is no pick). */
@@ -1005,6 +1012,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Button.dataset.radial = opens ? 'opens' : 'pick'
         Button.radialAct = act
         Button.addEventListener('click', () => {
+            // A ring opens under the finger when the tap on a block ends,
+            // and the browser's click for that tap can come just after,
+            // on the ring (its middle, Close): it is the tap's, not a pick.
+            if (lastPressAt < (Menu?.openedAt ?? 0)) return
+            // nor is a second tap straight after (a double tap): no one
+            // picks from a ring a quarter of a second after it opens
+            if (performance.now() - (Menu?.openedAt ?? 0) < 250) return
             if (Date.now() - pickedAt > 300) {
                 act()
             }
@@ -1178,6 +1192,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         wire(Middle, middle.act)
         Menu.append(Wheel)
         Menu.ringReach = radius
+        Menu.openedAt = performance.now()
         Canvas.append(Menu)
         ringIn(Menu, opener)
         armUnderPointer()
@@ -2582,9 +2597,26 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     // A block's warning sign opens the Issues drawer with that block's
     // issues first and marked, in place of Blockly's yellow bubble.
+    // (a sign is small to press with a finger: a press this near it counts;
+    // less on its right, where the block's own words begin)
+    const WARNING_REACH = 14
+    const WARNING_REACH_RIGHT = 6
+    const warningNear = ({ clientX: x, clientY: y }) =>
+        [...Canvas.querySelectorAll('.blocklyBlockCanvas .blocklyWarningIcon')].find((sign) => {
+            const box = sign.getBoundingClientRect()
+            return (
+                box.width &&
+                x >= box.left - WARNING_REACH &&
+                x <= box.right + WARNING_REACH_RIGHT &&
+                y >= box.top - WARNING_REACH &&
+                y <= box.bottom + WARNING_REACH
+            )
+        }) ?? null
     const onWarningDown = (event) => {
         if (!isOn() || event.button !== 0) return
-        const sign = event.target.closest?.('.blocklyWarningIcon')
+        // (not a press on a menu or the pad over the canvas)
+        if (event.target.closest?.('.radial-menu, .block-grid, .number-pad, .canvas-categories')) return
+        const sign = event.target.closest?.('.blocklyWarningIcon') ?? warningNear(event)
         if (!sign || !Canvas.contains(sign)) return
         event.preventDefault()
         event.stopPropagation()
@@ -3191,11 +3223,17 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             if (slot) slotMenu(slot)
         } else if (event.targetType === 'block') {
             let block = workspace.getBlockById(event.blockId)
-            // on a number's round socket but not its number (which edits
-            // it): Add Block in that socket, as in an empty one
+            // on a number's round socket but not its number: the number's
+            // editor all the same (on a touch screen its pad has Add Block)
             const socketOf = block?.isShadow() ? block.outputConnection?.targetConnection : null
-            if (socketOf) {
-                slotMenu({ block: socketOf.getSourceBlock(), side: 'input', connection: socketOf })
+            const numberField = socketOf
+                ? block.inputList.flatMap((input) => input.fieldRow).find((field) => field.isClickable?.())
+                : null
+            if (numberField) {
+                numberField.showEditor()
+                if (!usesNumberPad() && Blockly.WidgetDiv.isVisible()) {
+                    showFieldAdd({ field: numberField.getSvgRoot(), connection: socketOf })
+                }
                 return
             }
             while (block?.isShadow()) {
@@ -3308,6 +3346,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerdown', onNoteDown, true)
         document.removeEventListener('pointerdown', onFieldDown, true)
         document.removeEventListener('pointerdown', onWarningDown, true)
+        document.removeEventListener('pointerdown', notePress, true)
         document.removeEventListener('pointerup', onFieldUp, true)
         dropFieldAdd()
         setNumberPadKey(null)
