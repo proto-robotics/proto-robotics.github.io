@@ -180,19 +180,69 @@ export const addNote = (workspace) => {
 /** Each started workspace's redraw, for a link made in code (addNoteBy). */
 const refreshers = new WeakMap()
 
+/** How far a note added by a block stands off it, and from other things. */
+const NOTE_GAP = 36
+const CLEAR = 10
+
+const overlaps = (a, b) =>
+    a.x < b.x + b.w + CLEAR &&
+    b.x < a.x + a.w + CLEAR &&
+    a.y < b.y + b.h + CLEAR &&
+    b.y < a.y + a.h + CLEAR
+
 /**
- * Adds a note beside a block, linked to it: on the block's right, level
- * with its middle, with the snap point on the note's edge nearest the
- * block (its left side, halfway down) joined to the block.
+ * Adds a note by a block, linked to it. It goes on the side of the block
+ * nearest `near` (where the menu was, in workspace units), or the next
+ * nearest side when that spot has a block or a note on it. With no side
+ * clear, it goes on the nearest side and moves out from the block until
+ * it is off every other note. The snap point on its edge nearest the
+ * block is joined to it.
  * @param {Blockly.WorkspaceSvg} workspace
  * @param {Blockly.BlockSvg} block
+ * @param {{x: number, y: number}} [near] Defaults to the block's right.
  * @returns {Blockly.comments.RenderedWorkspaceComment} The note.
  */
-export const addNoteBy = (workspace, block) => {
+export const addNoteBy = (workspace, block, near) => {
     const note = addNote(workspace)
     const by = blockRect(block)
-    const { height } = note.getSize()
-    note.moveTo(new Coordinate(by.x + by.w + 40, by.y + by.h / 2 - height / 2))
+    const { width: w, height: h } = note.getSize()
+    const point = near ?? { x: by.x + by.w + 1, y: by.y + by.h / 2 }
+    // along a side, the note lines up with the menu, within the block
+    const alongX = Math.min(Math.max(point.x - w / 2, by.x - w / 2), by.x + by.w - w / 2)
+    const alongY = Math.min(Math.max(point.y - h / 2, by.y + by.h / 2 - h + 12), by.y + by.h / 2 - 12)
+    const sides = [
+        { gap: Math.abs(point.x - (by.x + by.w)), x: by.x + by.w + NOTE_GAP, y: alongY, out: [1, 0] },
+        { gap: Math.abs(point.x - by.x), x: by.x - NOTE_GAP - w, y: alongY, out: [-1, 0] },
+        { gap: Math.abs(point.y - by.y), x: alongX, y: by.y - NOTE_GAP - h, out: [0, -1] },
+        { gap: Math.abs(point.y - (by.y + by.h)), x: alongX, y: by.y + by.h + NOTE_GAP, out: [0, 1] },
+    ].sort((a, b) => a.gap - b.gap)
+
+    const blocks = workspace.getTopBlocks(false).map((top) => {
+        const { left, top: y, right, bottom } = top.getBoundingRectangle()
+        return { x: left, y, w: right - left, h: bottom - y }
+    })
+    const notes = workspace
+        .getTopComments(false)
+        .filter((other) => other !== note)
+        .map(noteRect)
+    const spot = (side) => ({ x: side.x, y: side.y, w, h })
+    const clear = (rect, things) => !things.some((thing) => overlaps(rect, thing))
+
+    let place = sides.map(spot).find((rect) => clear(rect, [...blocks, ...notes]))
+    if (!place) {
+        // every side has something on it: the nearest, moved out past notes
+        const side = sides[0]
+        place = spot(side)
+        for (let step = 0; step < 12 && !clear(place, notes); step++) {
+            place = {
+                ...place,
+                x: place.x + side.out[0] * (w + CLEAR + 8) + side.out[1] * 0,
+                y: place.y + side.out[1] * (h + CLEAR + 8),
+            }
+        }
+    }
+    note.moveTo(new Coordinate(place.x, place.y))
+
     const rect = noteRect(note)
     const middle = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
     const snap = nearestSnap(rect, nearestOnEdge(by, middle))

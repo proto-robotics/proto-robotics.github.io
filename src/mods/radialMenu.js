@@ -818,6 +818,12 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         armUnderPointer()
     }
 
+    /** The open ring's middle, in the page (where it was moved to fit). */
+    const ringMiddle = () => {
+        const box = Menu?.querySelector('.ring-wheel__hub')?.getBoundingClientRect()
+        return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : anchor
+    }
+
     const doThen = (act) => () => {
         close()
         act()
@@ -1434,8 +1440,20 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             {
                 icon: 'note',
                 label: 'Note',
-                // beside the block, already linked to it
-                act: doThen(() => addNoteBy(workspace, block).select?.()),
+                // by the block on the side nearest the ring's middle,
+                // already linked to it
+                act: () => {
+                    const middle = ringMiddle()
+                    close()
+                    addNoteBy(
+                        workspace,
+                        block,
+                        Blockly.utils.svgMath.screenToWsCoordinates(
+                            workspace,
+                            new Blockly.utils.Coordinate(middle.x, middle.y),
+                        ),
+                    ).select?.()
+                },
             },
             {
                 icon: 'power',
