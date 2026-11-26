@@ -42,15 +42,6 @@ const imageRule = {
     },
 }
 
-/** A sound a module imports (the menus' sounds, helpers/uiSounds.js): copied out, its URL imported. */
-const soundRule = {
-    test: /\.(wav|mp3|ogg)$/i,
-    type: 'asset/resource',
-    generator: {
-        filename: 'assets/sounds/[name].[contenthash][ext]',
-    },
-}
-
 const copyImages = { from: 'assets/images', to: 'assets/images' }
 // Blockly's sounds and sprites, so nothing is fetched from blockly-demo.appspot.com
 const copyBlocklyMedia = { from: 'node_modules/blockly/media', to: 'media' }
@@ -91,7 +82,6 @@ const site = {
             },
             fontRule,
             imageRule,
-            soundRule,
         ],
     },
     plugins: [
@@ -224,7 +214,6 @@ const lib = {
             },
             fontRule,
             imageRule,
-            soundRule,
         ],
     },
     plugins: [

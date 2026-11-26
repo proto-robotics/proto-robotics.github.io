@@ -1,9 +1,0 @@
-﻿Interface Sounds (1.0), created and distributed by Kenney (www.kenney.nl).
-License: Creative Commons Zero, CC0 (http://creativecommons.org/publicdomain/zero/1.0/).
-Converted to mono 16-bit WAV at 22050 Hz, each peak-normalized; renamed by use:
-ring-open open_001, ring-close close_001, pick select_001, panel-open switch_002,
-panel-switch tick_001, place drop_002, placeholder pluck_001, hold-start tick_002,
-copy confirmation_002, remove back_002, undo back_001, redo select_004,
-error error_004, select-on toggle_001, select-off toggle_002, select-pick select_002,
-zoom-in maximize_001, zoom-out minimize_001, fit glass_001, menu-toggle switch_005,
-dialog-open open_002, dialog-close close_002, issue question_001.
