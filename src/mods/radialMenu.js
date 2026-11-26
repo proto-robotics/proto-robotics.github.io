@@ -2859,6 +2859,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             if (slot) slotMenu(slot)
         } else if (event.targetType === 'block') {
             let block = workspace.getBlockById(event.blockId)
+            // on a number's round socket but not its number (which edits
+            // it): Add Block in that socket, as in an empty one
+            const socketOf = block?.isShadow() ? block.outputConnection?.targetConnection : null
+            if (socketOf) {
+                slotMenu({ block: socketOf.getSourceBlock(), side: 'input', connection: socketOf })
+                return
+            }
             while (block?.isShadow()) {
                 block = block.getParent()
             }
