@@ -2596,10 +2596,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     // (made as the bar's band, then stood on its end: thick at the
     // column's end, thinning toward its middle)
     const mosaicPicture = (options) => {
-        const band = createMosaic({ rows: 6, minCols: 16, maxCols: 16, widthFraction: 0, ...options })
+        const band = createMosaic({ rows: 6, minCols: 9, maxCols: 9, widthFraction: 0, ...options })
         const length = Number(band.getAttribute('width'))
         const across = Number(band.getAttribute('height'))
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${across}" height="${length}" viewBox="0 0 ${across} ${length}" opacity="0.42">` +
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${across}" height="${length}" viewBox="0 0 ${across} ${length}" opacity="0.28">` +
             `<g transform="translate(${across} 0) rotate(90)">${band.innerHTML}</g></svg>`
         return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
     }
