@@ -1689,19 +1689,109 @@
         margin-top: 6px;
     }
 
-    .toolbox-device-fields select {
-        font: inherit;
-        font-weight: 600;
-        padding: 2px 6px;
-        border: 1px solid var(--line-strong);
+    /* a choice, drawn as the blocks' dropdown fields: a pale pill of the
+       Motor blocks' colour, its choice in bold, a small arrow
+       (deviceCardParts.js select) */
+    .toolbox-device-fields .device-dropdown {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 0;
+        padding: 3px 8px 3px 10px;
+        border: none;
         border-radius: 8px;
-        background: #fff;
+        background: color-mix(in srgb, var(--red) 22%, #fff);
+        box-shadow: none;
         color: var(--text);
+        font: inherit;
+        font-weight: 700;
+        line-height: 1.4;
+        transition: background 0.15s ease;
+    }
+
+    .toolbox-device-fields .device-dropdown::before {
+        content: none;
+    }
+
+    .toolbox-device-fields .device-dropdown:hover,
+    .toolbox-device-fields .device-dropdown[aria-expanded='true'] {
+        transform: none;
+        background: color-mix(in srgb, var(--red) 34%, #fff);
+    }
+
+    .device-dropdown__arrow {
+        color: var(--red-dark);
+        font-size: 12px;
+    }
+
+    /* its list: a bubble of the Motor blocks' colour under it, a pointer
+       at the field, the choices as buttons, as the blocks' grid dropdowns */
+    .device-dropdown__list {
+        position: fixed;
+        z-index: 2000;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        max-width: min(440px, calc(100vw - 16px));
+        padding: 8px;
+        border: 1px solid var(--red-dark);
+        border-radius: 10px;
+        background: var(--red);
+        box-shadow: 0 4px 14px rgba(33, 36, 44, 0.25);
+        animation: wheel-fade 120ms ease-out;
+    }
+
+    .device-dropdown__list::before {
+        content: '';
+        position: absolute;
+        top: -7px;
+        left: calc(var(--pointer, 50%) - 7px);
+        width: 12px;
+        height: 12px;
+        border-top: 1px solid var(--red-dark);
+        border-left: 1px solid var(--red-dark);
+        background: var(--red);
+        rotate: 45deg;
+    }
+
+    .device-dropdown__list.is-above::before {
+        top: auto;
+        bottom: -7px;
+        rotate: 225deg;
+    }
+
+    .device-dropdown__list .device-dropdown__choice {
+        min-height: 0;
+        padding: 6px 14px;
+        border: 1px solid rgba(0, 0, 0, 0.25);
+        border-radius: 8px;
+        background: transparent;
+        box-shadow: none;
+        color: #fff;
+        font-size: 15px;
+        font-weight: 700;
+        transition: background 0.15s ease;
+    }
+
+    .device-dropdown__list .device-dropdown__choice::before {
+        content: none;
+    }
+
+    .device-dropdown__list .device-dropdown__choice:hover,
+    .device-dropdown__list .device-dropdown__choice:focus-visible {
+        transform: none;
+        background: rgba(255, 255, 255, 0.18);
+        outline: none;
+    }
+
+    .device-dropdown__list .device-dropdown__choice[aria-selected='true'] {
+        background: rgba(0, 0, 0, 0.22);
+        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.3);
     }
 
     /* a blank or missing choice, which the Issues list has as an error;
-       a blank select keeps the width of a short name */
-    .toolbox-device-fields select[aria-invalid='true'],
+       a blank one keeps the width of a short name */
+    .toolbox-device-fields .device-dropdown[aria-invalid='true'],
     .toolbox-device-head input[aria-invalid='true'] {
         min-width: 64px;
         border-color: var(--red);
@@ -1744,7 +1834,7 @@
         height: 15px;
     }
 
-    .toolbox-device-fields select:focus-visible,
+    .toolbox-device-fields .device-dropdown:focus-visible,
     .toolbox-devices-toggle:focus-visible,
     .toolbox-device-help:focus-visible,
     .toolbox-devices-add:focus-visible {
