@@ -3604,7 +3604,8 @@
         bottom: 28px;
         width: 54px;
         height: 54px;
-        background: #8b5cf6;
+        /* the grey of its ring (radialMenu.js RING_COLOUR) */
+        background: #6b7280;
     }
 
     .wheel-stage {
