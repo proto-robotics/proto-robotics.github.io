@@ -1922,9 +1922,15 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 const dy = at.y - leadFrom.y
                 Blockly.Events.setGroup(group)
                 for (const [block, start] of from) {
-                    if (block.isDisposed()) continue
+                    // one the drop has joined to a block (the lead dropped
+                    // on top of it, say) stays as it is joined
+                    if (block.isDisposed() || block.getParent()) continue
                     const now = block.getRelativeToSurfaceXY()
-                    block.moveBy(start.x + dx - now.x, start.y + dy - now.y)
+                    try {
+                        block.moveBy(start.x + dx - now.x, start.y + dy - now.y)
+                    } catch {
+                        // (a block Blockly will not move now is left)
+                    }
                 }
                 Blockly.Events.setGroup(false)
                 if (final) {
