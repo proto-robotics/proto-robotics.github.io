@@ -37,8 +37,8 @@ const el = (tagName, className, text) => {
     return node
 }
 
-/** One indent step, as the editor indents. */
-const INDENT = '    '
+/** One indent step, as the editor (CodeMirror's default) and the blocks' Python indent. */
+const INDENT = '  '
 
 // ---- the blocks' own Python, as ready lines --------------------------------
 
@@ -59,9 +59,6 @@ const deviceListIn = (text) =>
             const port = match[3].match(/port\s*=\s*(\w+)/)?.[1]
             return { kind: match[2], name: match[1], ...(port != null ? { port } : {}) }
         })
-
-/** Blockly's Python indents by 2; the editor by 4. */
-const reindent = (code) => code.replace(/^( +)/gm, (spaces) => INDENT.repeat(Math.round(spaces.length / 2)))
 
 /**
  * Each category's blocks as Python: [{ category, colour, lines: [{ code,
@@ -95,7 +92,7 @@ const readyLines = (devices) => {
                     let code = pythonGenerator.blockToCode(block)
                     const value = Array.isArray(code)
                     if (value) code = code[0]
-                    code = reindent(String(code).replace(/\s+$/, ''))
+                    code = String(code).replace(/\s+$/, '')
                     if (code) lines.push({ code, value, type: entry.name })
                 } catch {
                     // a block that cannot be written alone: left out
@@ -501,6 +498,12 @@ export const startLineSimplified = (view, Editor, hooks = {}) => {
             if (line.text.slice(0, start).includes('#')) return null
             const word = match[0]
             const range = { from: line.from + start, to: line.from + end, word }
+            // (the finger on the word itself, not past the end of the line)
+            const left = view.coordsAtPos(range.from)
+            const right = view.coordsAtPos(range.to)
+            if (!left || !right || point.x < left.left - 4 || point.x > right.right + 4 || point.y < left.top - 4 || point.y > left.bottom + 4) {
+                return null
+            }
             if (/^-?\d/.test(word)) return { ...range, kind: 'number' }
             if (word === 'True' || word === 'False') return { ...range, kind: 'choice', choices: ['True', 'False'] }
             const devices = devicesIn(text())
@@ -638,10 +641,11 @@ export const startLineSimplified = (view, Editor, hooks = {}) => {
     for (const symbol of ['(', ')', ':', '=', '"', ',', '.', '#', '_']) key(symbol, type(symbol))
     key('←', () => cursorCharLeft(view), 'Left')
     key('→', () => cursorCharRight(view), 'Right')
-    document.body.append(Keys)
     stops.push(() => Keys.remove())
     const placeKeys = () => {
         const show = isOn() && usesNumberPad() && view.hasFocus
+        // (put on the page when first wanted: the page is built after this)
+        if (show && !Keys.isConnected) document.body.append(Keys)
         Keys.classList.toggle('is-shown', show)
         if (!show) return
         const visible = window.visualViewport
