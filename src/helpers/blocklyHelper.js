@@ -170,6 +170,10 @@ export const createBlocklyInstance = (
         maxBlocks,
         maxInstances,
         sounds,
+        // a field is typed into where it is on a tablet too (Blockly's own
+        // way there is a browser prompt, with the letters keyboard): a
+        // number field then asks for the number keyboard (engine.js)
+        modalInputs: false,
         // Blockly's sounds and sprites, shipped next to the bundle so the
         // editor works offline (the default is blockly-demo.appspot.com)
         media: bundleUrl('media/'),
