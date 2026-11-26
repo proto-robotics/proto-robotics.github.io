@@ -3598,7 +3598,8 @@
             placeholder-breathe 900ms ease-in-out 240ms infinite alternate;
     }
 
-    .proto-placeholder > :not(.blocklyPath) {
+    /* (not the blocks under it: over a stack, they sit inside its group) */
+    .proto-placeholder > :not(.blocklyPath, [data-id]) {
         animation: placeholder-words-in 200ms ease-out 120ms backwards;
     }
 
