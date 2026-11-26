@@ -39,6 +39,7 @@ import { dragLocks } from './mods'
 import { addNote, addNoteBy, noteLinked, unlinkNote } from './notes'
 import { insideLoop } from './stepBlocks'
 import { cornerMosaicsIn } from '../helpers/mosaicHelper'
+import { playUiSound } from '../helpers/uiSounds'
 
 // ---- icons (Lucide, ISC licence: lucide.dev) --------------------------------
 
@@ -698,6 +699,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      * place; closing the panel takes it away.
      */
     const showGhost = (slot) => {
+        playUiSound('placeholder')
         dropGhost()
         Ghost = quietly(() => {
             const placeholder = workspace.newBlock(
@@ -748,6 +750,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             return
         }
         if (event.key === 'Escape') {
+            if (gridOpen()) playUiSound('ring-close')
             close()
         } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key) && turnPage) {
             event.preventDefault()
@@ -855,6 +858,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /** Puts a copy of a toolbox block on the canvas, at the press or on a block. */
     const place = (source, target) => {
+        playUiSound('place')
         const state = stateOf(source)
         Blockly.Events.setGroup(true)
         try {
@@ -1192,6 +1196,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     /** A ring opening: it springs out of its button, or from its middle. */
     const ringIn = (Ring, Button) => {
+        playUiSound('ring-open')
         const { dx, dy } = offsetTo(Ring, Button)
         Ring.animate(
             [
@@ -1208,6 +1213,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const { dx, dy } = offsetTo(Ring, Button)
         // (a pick pops first, then it all goes)
         const picked = Ring.querySelector('.is-picked')
+        // (a pick has its own sound)
+        if (!picked) playUiSound('ring-close')
         const leave = Ring.animate(
             [
                 { translate: '0px 0px', scale: 1, opacity: 1 },
@@ -1222,6 +1229,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     const popPicked = (Button) => {
         const Item = Button.radialItem ?? Button
         if (!Item.classList?.contains('ring-wheel__item')) return
+        playUiSound('pick')
         Item.classList.remove('is-picked')
         void Item.offsetWidth // (again, if picked again)
         Item.classList.add('is-picked')
@@ -1781,6 +1789,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /** Puts a copy of a block (or a clipboard stack) in a slot. */
     const placeInSlot = (source, slot) => {
+        playUiSound('place')
         Blockly.Events.setGroup(true)
         try {
             const block = Blockly.serialization.blocks.append(stateOf(source), workspace, {
@@ -1828,6 +1837,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /** Fit All: the canvas fades out, moves to fit, and fades back in. */
     const fadeToFit = () => {
+        playUiSound('fit')
         const Svg = workspace.getParentSvg()
         const out = Svg.animate([{ opacity: 1 }, { opacity: 0 }], {
             duration: 110,
@@ -1853,7 +1863,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             icon: 'zoomIn',
             label: 'Zoom In',
             colour: VIEW_COLOUR,
-            act: () => workspace.zoomCenter(1),
+            act: () => {
+                playUiSound('zoom-in')
+                workspace.zoomCenter(1)
+            },
         },
         {
             icon: 'fit',
@@ -1865,7 +1878,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             icon: 'zoomOut',
             label: 'Zoom Out',
             colour: VIEW_COLOUR,
-            act: () => workspace.zoomCenter(-1),
+            act: () => {
+                playUiSound('zoom-out')
+                workspace.zoomCenter(-1)
+            },
         },
         {
             icon: 'map',
@@ -1955,6 +1971,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const count = new Set(
             selection().flatMap((block) => block.getDescendants(false).filter((part) => !part.isShadow())),
         ).size
+        // a pick, or one let go
+        if (SelectBar.count !== undefined && SelectBar.count !== count) playUiSound('select-pick')
+        SelectBar.count = count
         SelectBar.querySelector('.select-bar__count').textContent =
             count === 1 ? '1 block picked' : `${count} blocks picked`
         SelectBar.querySelectorAll('[data-needs-pick]').forEach((Button) => {
@@ -1963,6 +1982,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     const stopSelecting = () => {
         if (!SelectBar) return
+        playUiSound('select-off')
         const bar = SelectBar
         Canvas.removeEventListener('pointerup', SelectBar.refreshLater, true)
         document.removeEventListener('pointerdown', SelectBar.dragPicks, true)
@@ -2124,6 +2144,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         stopSelecting()
         controls.enabled = true
         controls.enableMultiselect(true)
+        playUiSound('select-on')
         // A box picks what is in it and lets go of nothing: the box tool
         // does not know of picks made by a tap (or the block Select began
         // on), takes them for new when the box passes over, and the plugin
@@ -2179,6 +2200,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         action('clipboard', 'Copy to Clipboard', () => {
             const kept = selectionTops()
             if (copyToClipboard(workspace, kept)) {
+                playUiSound('copy')
                 showToast('success', 'On the clipboard', 'Find it under Clipboard on the left.')
                 greyColumn()
             }
@@ -2256,6 +2278,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     colour: CLIPBOARD_COLOUR,
                     act: doThen(() => {
                         if (copyToClipboard(workspace, [block])) {
+                            playUiSound('copy')
                             showToast('success', 'On the clipboard', 'Find it under Clipboard on the left.')
                             greyColumn()
                         }
@@ -2339,6 +2362,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const tabs = tabsFor(slot && ((block) => slotFits(slot, block)))
         if (!tabs.length) {
             close()
+            playUiSound('error')
             showToast('info', 'No block fits there')
             return
         }
@@ -2405,6 +2429,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const tabs = tabsFor((block) => slotFits(slot, block))
         if (!tabs.length) {
             close()
+            playUiSound('error')
             showToast('info', 'No block fits there')
             return
         }
@@ -2549,6 +2574,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         event.stopPropagation()
         const block = workspace.getBlockById(sign.closest('[data-id]')?.dataset.id)
         if (!block) return
+        playUiSound('issue')
         close()
         // the drawer marks them, and keeps them first, until another is pressed
         hooks.revealIssues?.(block.id)
@@ -2731,6 +2757,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             // (the size it is now, mid-change or not, to grow from)
             const was = from ? Panel.getBoundingClientRect() : null
             for (const running of [...Panel.getAnimations(), ...Body.getAnimations()]) running.cancel()
+            playUiSound(from ? (from !== name ? 'panel-switch' : null) : 'panel-open')
             fill(name)
             if (was && from !== name) {
                 Grid.classList.add('is-switching')
@@ -2818,6 +2845,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     Remove.addEventListener('click', (event) => {
                         event.stopPropagation()
                         if (!removeFromClipboard(workspace, item.kept)) return
+                        playUiSound('remove')
                         tab.items.splice(tab.items.indexOf(item), 1)
                         Tile.classList.add('is-leaving')
                         setTimeout(() => {
@@ -3178,7 +3206,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Ring.style.top = `${y}px`
         Ring.style.setProperty('--hold-ms', `${HOLD_MS}ms`)
         // the ring only shows once the press has been held a moment
-        const showTimer = setTimeout(() => Canvas.append(Ring), HOLD_WAIT_MS)
+        const showTimer = setTimeout(() => {
+            Canvas.append(Ring)
+            playUiSound('hold-start')
+        }, HOLD_WAIT_MS)
         const onMove = (move) => {
             if (Math.hypot(move.clientX - point.x, move.clientY - point.y) > 4) dropHold()
         }

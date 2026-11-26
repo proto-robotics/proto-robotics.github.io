@@ -20,6 +20,7 @@ import createCheatSheetDrawer from '../helpers/cheatSheetDrawerHelper'
 import { watchPhoneLayout } from '../helpers/phoneLayoutHelper'
 import { ensureProjectName } from '../helpers/popUpHelper'
 import { toggleMinimapEvent } from '../mods/radialMenu'
+import { playUiSound } from '../helpers/uiSounds'
 
 /**
  * Builds the coding page and its two editor modes.
@@ -141,6 +142,7 @@ export default (
             // the word shows where there is room: in the phone's menu
             tag('span', { class: 'history-label', 'aria-hidden': 'true' }, label),
             on('click', () => {
+                playUiSound(label === 'Undo' ? 'undo' : 'redo')
                 act(currentMode.history)
                 updateHistoryButtons()
             }),
@@ -219,11 +221,12 @@ export default (
         },
         tag('span', { class: 'simplified-toggle-track', 'aria-hidden': 'true' }),
         tag('span', 'Simplified Menu'),
-        on('click', () =>
+        on('click', () => {
+            playUiSound('menu-toggle')
             setSimplified(
                 SimplifiedToggle.getAttribute('aria-checked') !== 'true',
-            ),
-        ),
+            )
+        }),
     )
     setSimplified(localStorage.getItem('simplified') === 'on')
 

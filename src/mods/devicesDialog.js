@@ -29,6 +29,7 @@ import {
 import { getRoot } from '../helpers/rootHelper'
 import { deviceCard } from './deviceCard'
 import { renameDeviceInBlocks } from './deviceField'
+import { playUiSound } from '../helpers/uiSounds'
 
 /**
  * The kinds the editor's libraries offer, devices first and then
@@ -237,12 +238,14 @@ const listButton = (
         )
         Dialog.classList.add('devices-dialog')
         Dialog.addEventListener('close', () => {
+            playUiSound('dialog-close')
             editor.destroy()
             Dialog = null
         })
         // a click outside the pop-up (the button's too) closes it
         closeOnClickOutside(Dialog)
         getRoot().appendChild(Dialog)
+        playUiSound('dialog-open')
     }
 
     // its icons overlap into one picture (styles.css)

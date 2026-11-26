@@ -52,6 +52,7 @@ import { lintBlocks } from '../mods/blockLinter'
 import { numberShadowTypes } from '../libraries/engine'
 import { UNKNOWN_BLOCK, UNKNOWN_VALUE, unknownMessage } from '../libraries/unknownBlocks'
 import { createIssuesDrawer } from '../helpers/issuesDrawerHelper'
+import { setUiSounds } from '../helpers/uiSounds'
 
 /** The workspace events after which the program is regenerated and saved. */
 const programChangeEvents = new Set([
@@ -115,6 +116,8 @@ export default (
         blockTypes = null,
     } = {},
 ) => {
+    // the menus' sounds go with Blockly's (the embed has neither)
+    setUiSounds(sounds)
     const codePreview = createCodeMirrorView({ readonly: true, noGutter: true })
     codePreview.dom.id = 'code-preview'
 
