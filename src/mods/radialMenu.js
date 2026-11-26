@@ -30,6 +30,9 @@
 import * as Blockly from 'blockly'
 
 import { categoryLooks, loopBlockTypes, stepBlockTypes } from '../libraries/engine'
+import { devicesIcon } from '../assets'
+import { clipboardStacks, copyToClipboard } from '../helpers/clipboardHelper'
+import { openCheatSheetDrawerEvent } from '../helpers/cheatSheetDrawerHelper'
 import { showToast } from '../helpers/toastHelper'
 import { toggleBlockDisabled } from './clickModes'
 import { addNote } from './notes'
@@ -48,6 +51,17 @@ const LUCIDE = {
     redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>',
     tidy: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
     note: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
+    zoomIn: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6"/><path d="M8 11h6"/>',
+    zoomOut: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/>',
+    fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+    map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
+    eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    clipboard: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+    select: '<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/>',
+    save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+    open: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+    code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
     copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
@@ -80,6 +94,18 @@ const PREVIEW_ROOM = 64
 
 /** The rings' wedge colour when a button has none of its own. */
 const RING_COLOUR = '#6B7280'
+/** Devices' wedge: the Devices button's blue. */
+const DEVICES_COLOUR = '#4C7FD9'
+/** View's wedge. */
+const VIEW_COLOUR = '#8B5CF6'
+/** Help's wedge. */
+const HELP_COLOUR = '#E0A21B'
+/** The clipboard's wedge and tab. */
+const CLIPBOARD_COLOUR = '#0EA5C6'
+
+/** Fired on the document to turn the minimap on or off (BuildPageContent.js). */
+export const toggleMinimapEvent = 'toggle-minimap'
+
 /** Add Block's wedge: green, for adding. */
 const ADD_COLOUR = '#34B27D'
 /** Delete's wedge: red, for taking away. */
@@ -178,15 +204,137 @@ const wedgePath = (inner, outer, a0, a1) => {
     )
 }
 
+// ---- the ring's look ---------------------------------------------------------
+
+/**
+ * @typedef {{icon?: string, image?: string, label: string, colour?: string,
+ *     act: () => void, opens?: boolean}} RingItem
+ */
+
+/**
+ * A small wheel, drawn like the block wheel: a coloured wedge per button
+ * with its icon on a white tile and its name, round a white hub that is
+ * the middle button. Wiring the buttons is the caller's.
+ * @param {RingItem[]} items
+ * @param {{icon: string, label: string}} middle
+ */
+const ringWheel = (items, middle) => {
+    const count = items.length
+    const radius = count <= 2 ? 124 : count <= 4 ? 130 : 150
+    const hub = radius * 0.34
+    const Wheel = el('div', 'wheel ring-wheel__disc')
+    Wheel.style.width = Wheel.style.height = `${radius * 2}px`
+    const Disc = document.createElementNS(SVG_NS, 'svg')
+    Disc.setAttribute('class', 'wheel-disc')
+    Disc.setAttribute('viewBox', `${-radius} ${-radius} ${radius * 2} ${radius * 2}`)
+    const Rim = document.createElementNS(SVG_NS, 'circle')
+    Rim.setAttribute('class', 'wheel-rim ring-wheel__rim')
+    Rim.setAttribute('r', String(radius - 1))
+    Disc.append(Rim)
+    Wheel.append(Disc)
+
+    // two buttons sit left and right; more start at the top
+    const step = (2 * Math.PI) / count
+    const first = count === 2 ? Math.PI : -Math.PI / 2
+    const out = (hub + radius) / 2 + 2
+    const parts = items.map((item, index) => {
+        const angle = first + index * step
+        const colour = item.colour ?? RING_COLOUR
+        const Wedge = document.createElementNS(SVG_NS, 'path')
+        Wedge.setAttribute('d', wedgePath(hub, radius - 4, angle - step / 2, angle + step / 2))
+        Wedge.setAttribute('class', 'wheel-wedge ring-wheel__wedge')
+        Wedge.style.setProperty('--colour', colour)
+        Disc.append(Wedge)
+
+        // the wedge takes the pointer (the tile on it does not); the tile
+        // is the button for the keyboard
+        const Item = el('button', 'ring-wheel__item')
+        Item.type = 'button'
+        Item.setAttribute('aria-label', item.label)
+        Item.style.left = `${radius + Math.cos(angle) * out}px`
+        Item.style.top = `${radius + Math.sin(angle) * out}px`
+        Item.style.setProperty('--colour', colour)
+        Item.style.setProperty('--delay', `${index * 25}ms`)
+        const Tile = el('span', 'ring-wheel__tile', item.icon ? lucide(item.icon, 24) : '')
+        if (item.image) {
+            const Image = el('img')
+            Image.src = item.image
+            Image.alt = ''
+            Tile.append(Image)
+        }
+        Item.append(Tile, el('span', 'ring-wheel__label'))
+        Item.lastChild.textContent = item.label
+        Wheel.append(Item)
+        Wedge.addEventListener('pointerenter', () => Item.classList.add('is-hover'))
+        Wedge.addEventListener('pointerleave', () => Item.classList.remove('is-hover'))
+        return { item, Wedge, Item }
+    })
+
+    const Middle = el('button', 'radial-middle ring-wheel__hub', lucide(middle.icon, 26))
+    Middle.type = 'button'
+    Middle.title = middle.label
+    Middle.setAttribute('aria-label', middle.label)
+    Middle.style.width = Middle.style.height = `${hub * 2}px`
+    Wheel.append(Middle)
+    return { Wheel, radius, Middle, parts }
+}
+
+/**
+ * A ring under a button outside the canvas (File in the top bar), by
+ * click only. A click outside it, or Escape, closes it.
+ * @param {HTMLElement} Anchor The button it opens from.
+ * @param {RingItem[]} items
+ */
+export const openRingMenu = (Anchor, items) => {
+    document.querySelector('.ring-wheel--floating')?.remove()
+    const Floating = el('div', 'radial-menu ring-wheel ring-wheel--floating')
+    const done = () => {
+        Floating.remove()
+        document.removeEventListener('pointerdown', outside, true)
+        document.removeEventListener('keydown', onKey)
+    }
+    const { Wheel, radius, Middle, parts } = ringWheel(items, { icon: 'x', label: 'Close' })
+    for (const { item, Wedge, Item } of parts) {
+        for (const Target of [Wedge, Item]) {
+            Target.addEventListener('click', () => {
+                done()
+                item.act()
+            })
+        }
+    }
+    Middle.addEventListener('click', done)
+    const box = Anchor.getBoundingClientRect()
+    const x = Math.min(
+        Math.max(box.left + box.width / 2, radius + 8),
+        window.innerWidth - radius - 8,
+    )
+    Floating.style.left = `${x}px`
+    Floating.style.top = `${box.bottom + radius + 10}px`
+    Floating.append(Wheel)
+    document.body.append(Floating)
+    const outside = (event) => {
+        if (!Floating.contains(event.target) && !Anchor.contains(event.target)) {
+            done()
+        }
+    }
+    const onKey = (event) => {
+        if (event.key === 'Escape') done()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', onKey)
+}
+
 // ---- the menu ---------------------------------------------------------------
 
 /**
  * Starts the block wheel on a workspace.
  * @param {Blockly.WorkspaceSvg} workspace
  * @param {HTMLElement} Canvas The element around the canvas (positioned).
+ * @param {{openDevices?: () => void, multiselect?: () => object}} [hooks]
+ *     The editor's Devices pop-up and its multiselect plugin.
  * @returns {() => void} Stops it.
  */
-export const startRadialMenu = (workspace, Canvas) => {
+export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     const isOn = () => document.body.classList.contains('simplified')
 
     // The toolbox and its block list go while the menu is on. Blockly
@@ -217,6 +365,7 @@ export const startRadialMenu = (workspace, Canvas) => {
         }
         wasOn = isOn()
         close()
+        stopSelecting()
         showToolbox(!wasOn)
     })
     watchBody.observe(document.body, {
@@ -312,6 +461,17 @@ export const startRadialMenu = (workspace, Canvas) => {
         Canvas.append(Pulse)
     }
 
+    // A block on a wheel is a block from the (hidden) block list, or a
+    // stand-in for a clipboard stack: { state, svgRoot, name }.
+    const stateOf = (source) =>
+        source.state ??
+        Blockly.serialization.blocks.save(source, {
+            addCoordinates: false,
+            addNextBlocks: false,
+        })
+    const svgRootOf = (source) => source.svgRoot ?? source.getSvgRoot()
+    const nameOf = (source) => source.name ?? blockName(source)
+
     /**
      * A picture of a block from the (hidden) block list: a copy of its
      * drawing, in a wrapper with the canvas's renderer and theme classes so
@@ -323,7 +483,10 @@ export const startRadialMenu = (workspace, Canvas) => {
      */
     const picture = (block) => {
         const svg = document.createElementNS(SVG_NS, 'svg')
-        const copy = block.getSvgRoot().cloneNode(true)
+        const copy = svgRootOf(block).cloneNode(true)
+        if (block.state) {
+            svg.dataset.stack = 'true'
+        }
         copy.removeAttribute('transform')
         copy.classList.remove('blocklySelected')
         // the outlines Blockly draws on a connection while a block is
@@ -351,8 +514,10 @@ export const startRadialMenu = (workspace, Canvas) => {
      */
     const fitPicture = (svg, width, height, most) => {
         // the outline: the group's own box counts parts Blockly keeps hidden
+        // (a stack: the whole group, every block in it)
         const shape =
-            svg.querySelector(':scope > g > .blocklyPath') ?? svg.firstElementChild
+            (!svg.dataset.stack && svg.querySelector(':scope > g > .blocklyPath')) ||
+            svg.firstElementChild
         const bbox = shape.getBBox()
         const box = [bbox.x - 2, bbox.y - 2, bbox.width + 4, bbox.height + 4]
         const scale = Math.min(width / box[2], height / box[3], most)
@@ -365,10 +530,7 @@ export const startRadialMenu = (workspace, Canvas) => {
 
     /** Puts a copy of a toolbox block on the canvas, at the press or on a block. */
     const place = (source, target) => {
-        const state = Blockly.serialization.blocks.save(source, {
-            addCoordinates: false,
-            addNextBlocks: false,
-        })
+        const state = stateOf(source)
         Blockly.Events.setGroup(true)
         try {
             const block = Blockly.serialization.blocks.append(state, workspace, {
@@ -433,10 +595,7 @@ export const startRadialMenu = (workspace, Canvas) => {
                 y: boxY + along(down.clientY, frame.top, frame.height) * boxHeight,
             }
             close()
-            const state = Blockly.serialization.blocks.save(source, {
-                addCoordinates: false,
-                addNextBlocks: false,
-            })
+            const state = stateOf(source)
             const block = Blockly.serialization.blocks.append(state, workspace, {
                 recordUndo: true,
             })
@@ -602,91 +761,27 @@ export const startRadialMenu = (workspace, Canvas) => {
     document.addEventListener('pointerup', onLetGo, true)
 
     /**
-     * Opens a small wheel at the press, like the block wheel: a wedge for
-     * each button, with its icon on a white tile and its name, round a
-     * white hub that is the middle button (Close or Back). The whole wedge
-     * is the button.
-     * @param {{icon?: string, image?: string, label: string,
-     *     colour?: string, act: () => void, opens?: boolean}[]} items
-     *     `opens` marks one that opens another ring (see wire).
+     * Opens a small wheel at the press, like the block wheel (ringWheel):
+     * a wedge for each button round a hub that is Close or Back. The whole
+     * wedge is the button, by click or by press and slide (wire).
+     * @param {RingItem[]} items `opens` marks one that opens another ring.
      * @param {{icon: string, label: string, act: () => void}} middle
      */
     const ring = (items, middle) => {
         close()
+        const { Wheel, radius, Middle, parts } = ringWheel(items, middle)
         Menu = el('div', 'radial-menu ring-wheel')
-        const count = items.length
-        const radius = count <= 2 ? 124 : count <= 4 ? 130 : 150
-        const hub = radius * 0.34
         const box = Canvas.getBoundingClientRect()
         const reach = radius + 10
         const { x, y } = local(press)
-        const cx = Math.min(Math.max(x, reach), box.width - reach)
-        const cy = Math.min(Math.max(y, reach), box.height - reach)
-        Menu.style.left = `${cx}px`
-        Menu.style.top = `${cy}px`
-
-        const Wheel = el('div', 'wheel ring-wheel__disc')
-        Wheel.style.width = Wheel.style.height = `${radius * 2}px`
-        const Disc = document.createElementNS(SVG_NS, 'svg')
-        Disc.setAttribute('class', 'wheel-disc')
-        Disc.setAttribute('viewBox', `${-radius} ${-radius} ${radius * 2} ${radius * 2}`)
-        const Rim = document.createElementNS(SVG_NS, 'circle')
-        Rim.setAttribute('class', 'wheel-rim ring-wheel__rim')
-        Rim.setAttribute('r', String(radius - 1))
-        Disc.append(Rim)
-        Wheel.append(Disc)
-
-        // two buttons sit left and right; more start at the top
-        const step = (2 * Math.PI) / count
-        const first = count === 2 ? Math.PI : -Math.PI / 2
-        const middleOut = (hub + radius) / 2 + 2
-        items.forEach((item, index) => {
-            const angle = first + index * step
-            const colour = item.colour ?? RING_COLOUR
-            const Wedge = document.createElementNS(SVG_NS, 'path')
-            Wedge.setAttribute(
-                'd',
-                wedgePath(hub, radius - 4, angle - step / 2, angle + step / 2),
-            )
-            Wedge.setAttribute('class', 'wheel-wedge ring-wheel__wedge')
-            Wedge.style.setProperty('--colour', colour)
-            Disc.append(Wedge)
-
-            const Item = el('button', 'ring-wheel__item')
-            Item.type = 'button'
-            Item.setAttribute('aria-label', item.label)
-            Item.style.left = `${radius + Math.cos(angle) * middleOut}px`
-            Item.style.top = `${radius + Math.sin(angle) * middleOut}px`
-            Item.style.setProperty('--colour', colour)
-            Item.style.setProperty('--delay', `${index * 25}ms`)
-            const Tile = el('span', 'ring-wheel__tile', item.icon ? lucide(item.icon, 24) : '')
-            if (item.image) {
-                const Image = el('img')
-                Image.src = item.image
-                Image.alt = ''
-                Tile.append(Image)
-            }
-            Item.append(Tile, el('span', 'ring-wheel__label'))
-            Item.lastChild.textContent = item.label
-            Wheel.append(Item)
-
-            // the wedge takes the pointer (the tile on it does not); the
-            // tile is the button for the keyboard
+        Menu.style.left = `${Math.min(Math.max(x, reach), box.width - reach)}px`
+        Menu.style.top = `${Math.min(Math.max(y, reach), box.height - reach)}px`
+        for (const { item, Wedge, Item } of parts) {
             Wedge.radialItem = Item
             wire(Wedge, item.act, item.opens)
             wire(Item, item.act, item.opens)
-            Wedge.addEventListener('pointerenter', () => Item.classList.add('is-hover'))
-            Wedge.addEventListener('pointerleave', () => Item.classList.remove('is-hover'))
-        })
-
-        const Middle = el('button', 'radial-middle ring-wheel__hub', lucide(middle.icon, 26))
-        Middle.type = 'button'
-        Middle.title = middle.label
-        Middle.setAttribute('aria-label', middle.label)
-        Middle.style.width = Middle.style.height = `${hub * 2}px`
+        }
         wire(Middle, middle.act)
-        Wheel.append(Middle)
-
         Menu.append(Wheel)
         Canvas.append(Menu)
         armUnderPointer()
@@ -1053,7 +1148,7 @@ export const startRadialMenu = (workspace, Canvas) => {
             for (const slot of main.Slots) {
                 const { item, Wedge, Tile } = slot
                 const act = item.block ? () => pick(item.block) : item.act
-                const label = item.block ? blockName(item.block) : item.label
+                const label = item.block ? nameOf(item.block) : item.label
                 // the tile is the button; the wedge round it takes the
                 // pointer too, so the whole slice is the target
                 Tile.setAttribute('role', 'button')
@@ -1094,6 +1189,46 @@ export const startRadialMenu = (workspace, Canvas) => {
         draw()
     }
 
+    /**
+     * The clipboard's stacks as a wheel tab, or null when it is empty or
+     * none fits `target`. Each stack is put on the canvas for a moment,
+     * with no events, to draw its picture and see where it fits.
+     */
+    const clipboardTab = (target) => {
+        const items = []
+        Blockly.Events.disable()
+        try {
+            for (const { kind, ...state } of clipboardStacks(workspace)) {
+                let block = null
+                try {
+                    block = Blockly.serialization.blocks.append(state, workspace, {
+                        recordUndo: false,
+                    })
+                    Blockly.renderManagement.triggerQueuedRenders(workspace)
+                    if (!target || fitOn(target, block)) {
+                        const more = block.getNextBlock() ? ' (and the blocks under it)' : ''
+                        items.push({
+                            block: {
+                                state,
+                                svgRoot: block.getSvgRoot().cloneNode(true),
+                                name: blockName(block) + more,
+                            },
+                        })
+                    }
+                } catch {
+                    // a stack of blocks this editor does not have
+                } finally {
+                    block?.dispose(false)
+                }
+            }
+        } finally {
+            Blockly.Events.enable()
+        }
+        return items.length
+            ? { name: 'Clipboard', colour: CLIPBOARD_COLOUR, icon: 'clipboard', items }
+            : null
+    }
+
     /** The wheel's tabs for a click on the canvas, or on `target`. */
     const tabsFor = (target) => {
         const blockTabs = categories()
@@ -1107,7 +1242,137 @@ export const startRadialMenu = (workspace, Canvas) => {
                 ).map((block) => ({ block })),
             }))
             .filter((tab) => tab.items.length)
-        return blockTabs
+        const clipboard = clipboardTab(target)
+        return clipboard ? [...blockTabs, clipboard] : blockTabs
+    }
+
+    /** Zoom and the minimap; zooming keeps the ring, to zoom again. */
+    const viewItems = () => [
+        {
+            icon: 'zoomIn',
+            label: 'Zoom In',
+            colour: VIEW_COLOUR,
+            act: () => workspace.zoomCenter(1),
+        },
+        {
+            icon: 'fit',
+            label: 'Fit All',
+            colour: VIEW_COLOUR,
+            act: doThen(() => workspace.zoomToFit()),
+        },
+        {
+            icon: 'zoomOut',
+            label: 'Zoom Out',
+            colour: VIEW_COLOUR,
+            act: () => workspace.zoomCenter(-1),
+        },
+        {
+            icon: 'map',
+            label: 'Minimap',
+            colour: VIEW_COLOUR,
+            act: doThen(() => document.dispatchEvent(new Event(toggleMinimapEvent))),
+        },
+    ]
+
+    // ---- select: the multiselect plugin's mode, with a bar to act on it ----
+
+    let SelectBar = null
+    // (the editor's own plugin's set: the bundle may hold another copy of
+    // the plugin's module, with its own maps)
+    const selection = () =>
+        [...(hooks.multiselect?.()?.dragSelection_ ?? [])]
+            .map((id) => workspace.getBlockById(id))
+            .filter((block) => block && !block.isDisposed())
+    /** The selected blocks that are not inside another selected one. */
+    const selectionTops = () => {
+        const picked = new Set(selection())
+        return [...picked].filter((block) => {
+            for (let up = block.getParent(); up; up = up.getParent()) {
+                if (picked.has(up)) return false
+            }
+            return true
+        })
+    }
+    const refreshSelectBar = () => {
+        if (!SelectBar) return
+        const count = selection().length
+        SelectBar.querySelector('.select-bar__count').textContent =
+            count === 1 ? '1 block picked' : `${count} blocks picked`
+        SelectBar.querySelectorAll('[data-needs-pick]').forEach((Button) => {
+            Button.disabled = count === 0
+        })
+    }
+    const stopSelecting = () => {
+        if (!SelectBar) return
+        Canvas.removeEventListener('pointerup', SelectBar.refreshLater, true)
+        SelectBar.remove()
+        SelectBar = null
+        workspace.removeChangeListener(refreshSelectBar)
+        const controls = hooks.multiselect?.()?.controls_
+        if (controls?.enabled) {
+            controls.enabled = false
+            controls.disableMultiselect(true)
+        }
+    }
+    /**
+     * Select mode: a tap on a block picks it or lets it go, a drag on the
+     * canvas picks every block in its box; picked blocks drag together.
+     * A bar over the canvas counts them and copies or deletes them.
+     */
+    const startSelecting = (first) => {
+        const controls = hooks.multiselect?.()?.controls_
+        if (!controls) {
+            showToast('info', 'Select is not on in this editor')
+            return
+        }
+        close()
+        stopSelecting()
+        controls.enabled = true
+        controls.enableMultiselect(true)
+        if (first) {
+            controls.updateDraggables_(first)
+        }
+        SelectBar = el('div', 'select-bar')
+        SelectBar.setAttribute('role', 'toolbar')
+        SelectBar.append(
+            el('span', 'select-bar__hint', lucide('select', 18)),
+            el('span', 'select-bar__count'),
+        )
+        SelectBar.querySelector('.select-bar__hint').append(
+            ' Tap blocks, or drag a box round them',
+        )
+        const action = (icon, label, act, needsPick = true) => {
+            const Button = el('button', `select-bar__button select-bar__button--${icon}`, lucide(icon, 18))
+            Button.type = 'button'
+            Button.append(label)
+            if (needsPick) Button.dataset.needsPick = 'true'
+            Button.addEventListener('click', act)
+            SelectBar.append(Button)
+        }
+        action('clipboard', 'Copy to Clipboard', () => {
+            if (copyToClipboard(workspace, selectionTops())) {
+                showToast('success', 'On the clipboard', 'Find it in Add Block.')
+            }
+            stopSelecting()
+        })
+        action('trash', 'Delete', () => {
+            Blockly.Events.setGroup(true)
+            try {
+                for (const block of selectionTops()) {
+                    if (!block.isDisposed()) block.checkAndDelete()
+                }
+            } finally {
+                Blockly.Events.setGroup(false)
+            }
+            stopSelecting()
+        })
+        action('x', 'Done', stopSelecting, false)
+        Canvas.append(SelectBar)
+        workspace.addChangeListener(refreshSelectBar)
+        // a box drawn by the plugin picks blocks without a Blockly event
+        SelectBar.refreshLater = () => setTimeout(refreshSelectBar, 50)
+        Canvas.addEventListener('pointerup', SelectBar.refreshLater, true)
+        refreshSelectBar()
     }
 
     const canvasChanges = () => [
@@ -1140,6 +1405,11 @@ export const startRadialMenu = (workspace, Canvas) => {
                 note.select?.()
             }),
         },
+        {
+            icon: 'select',
+            label: 'Select',
+            act: () => startSelecting(null),
+        },
     ]
 
     const blockChanges = (block) => {
@@ -1157,6 +1427,36 @@ export const startRadialMenu = (workspace, Canvas) => {
                         Blockly.common.setSelected(copy)
                         pulse(copy)
                     }
+                }),
+            },
+            {
+                icon: 'clipboard',
+                label: 'To Clipboard',
+                colour: CLIPBOARD_COLOUR,
+                act: doThen(() => {
+                    if (copyToClipboard(workspace, [block])) {
+                        showToast('success', 'On the clipboard', 'Find it in Add Block.')
+                    }
+                }),
+            },
+            {
+                icon: 'select',
+                label: 'Select',
+                act: () => startSelecting(block),
+            },
+            {
+                icon: 'note',
+                label: 'Note',
+                act: doThen(() => {
+                    const note = addNote(workspace)
+                    const at = block.getRelativeToSurfaceXY()
+                    note.moveTo(
+                        new Blockly.utils.Coordinate(
+                            at.x + block.getHeightWidth().width + 24,
+                            at.y,
+                        ),
+                    )
+                    note.select?.()
                 }),
             },
             {
@@ -1195,6 +1495,7 @@ export const startRadialMenu = (workspace, Canvas) => {
             ring(
                 tabs.map((tab) => ({
                     image: tab.image,
+                    icon: tab.image ? undefined : tab.icon,
                     label: tab.name,
                     colour: tab.colour,
                     opens: true,
@@ -1209,6 +1510,13 @@ export const startRadialMenu = (workspace, Canvas) => {
         ring(
             [
                 {
+                    icon: 'plus',
+                    label: 'Add Block',
+                    colour: ADD_COLOUR,
+                    opens: true,
+                    act: () => categoriesMenu(null, spaceMenu),
+                },
+                {
                     icon: 'wrench',
                     label: 'Change',
                     opens: true,
@@ -1220,11 +1528,22 @@ export const startRadialMenu = (workspace, Canvas) => {
                         }),
                 },
                 {
-                    icon: 'plus',
-                    label: 'Add Block',
-                    colour: ADD_COLOUR,
+                    image: devicesIcon,
+                    label: 'Devices',
+                    colour: DEVICES_COLOUR,
+                    act: doThen(() => hooks.openDevices?.()),
+                },
+                {
+                    icon: 'eye',
+                    label: 'View',
+                    colour: VIEW_COLOUR,
                     opens: true,
-                    act: () => categoriesMenu(null, spaceMenu),
+                    act: () =>
+                        ring(viewItems(), {
+                            icon: 'back',
+                            label: 'Back',
+                            act: spaceMenu,
+                        }),
                 },
             ],
             { icon: 'x', label: 'Close', act: close },
@@ -1252,6 +1571,18 @@ export const startRadialMenu = (workspace, Canvas) => {
                     opens: true,
                     act: () => categoriesMenu(block, back),
                 },
+                {
+                    icon: 'help',
+                    label: 'Help',
+                    colour: HELP_COLOUR,
+                    act: doThen(() =>
+                        document.dispatchEvent(
+                            new CustomEvent(openCheatSheetDrawerEvent, {
+                                detail: { blockName: block.type },
+                            }),
+                        ),
+                    ),
+                },
             ],
             { icon: 'x', label: 'Close', act: close },
         )
@@ -1259,7 +1590,7 @@ export const startRadialMenu = (workspace, Canvas) => {
 
     // a click (Blockly's: a press that did not drag)
     const onClick = (event) => {
-        if (!isOn() || event.type !== Blockly.Events.CLICK) {
+        if (!isOn() || SelectBar || event.type !== Blockly.Events.CLICK) {
             return
         }
         if (event.targetType === 'workspace') {
@@ -1288,6 +1619,7 @@ export const startRadialMenu = (workspace, Canvas) => {
 
     return () => {
         close()
+        stopSelecting()
         watchBody.disconnect()
         if (toolboxShow) {
             delete toolbox.setVisible

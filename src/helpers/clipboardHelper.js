@@ -374,6 +374,40 @@ class Clipboard extends Backpack {
     }
 }
 
+/** The clipboard mounted on a workspace, or null. */
+const clipboardOn = (workspace) =>
+    [...mounted].find((clipboard) => clipboard.workspace_ === workspace) ?? null
+
+/**
+ * Keeps a copy of each block (with the blocks under it) on the clipboard,
+ * as dropping them on it would (the simplified menu's Copy to Clipboard).
+ * @param {Blockly.WorkspaceSvg} workspace The workspace it is mounted on.
+ * @param {Blockly.Block[]} blocks
+ * @returns {boolean} Whether there was a clipboard to keep them.
+ */
+export const copyToClipboard = (workspace, blocks) => {
+    const clipboard = clipboardOn(workspace)
+    if (!clipboard || !blocks.length) {
+        return false
+    }
+    clipboard.addBlocks(blocks)
+    return true
+}
+
+/**
+ * @param {Blockly.WorkspaceSvg} workspace
+ * @returns {object[]} The clipboard's stacks, newest first, as block
+ *     states (what Blockly.serialization.blocks.append takes).
+ */
+export const clipboardStacks = (workspace) =>
+    (clipboardOn(workspace)?.getContents() ?? readContents()).flatMap((item) => {
+        try {
+            return [JSON.parse(item)]
+        } catch {
+            return []
+        }
+    })
+
 /**
  * Adds the shared clipboard to an editable workspace.
  * @param {Blockly.WorkspaceSvg} workspace The workspace.

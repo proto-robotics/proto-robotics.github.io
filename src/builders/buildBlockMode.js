@@ -341,7 +341,10 @@ export default (
                     blocklyInstance.cleanupCallbacks.push(clickModes.start())
                     // the simplified menu's round menu (no toolbox then)
                     blocklyInstance.cleanupCallbacks.push(
-                        startRadialMenu(blocklyInstance.workspace, CanvasWrap),
+                        startRadialMenu(blocklyInstance.workspace, CanvasWrap, {
+                            openDevices: () => devices?.show(),
+                            multiselect: () => blocklyInstance.multiselect,
+                        }),
                     )
                     // notes: the edge handle, links to blocks, their lines
                     blocklyInstance.cleanupCallbacks.push(

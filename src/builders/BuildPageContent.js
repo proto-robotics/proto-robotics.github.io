@@ -19,6 +19,7 @@ import { EditorMode, historyChangeEvent } from '../classes/editorMode'
 import createCheatSheetDrawer from '../helpers/cheatSheetDrawerHelper'
 import { watchPhoneLayout } from '../helpers/phoneLayoutHelper'
 import { ensureProjectName } from '../helpers/popUpHelper'
+import { openRingMenu, toggleMinimapEvent } from '../mods/radialMenu'
 
 /**
  * Builds the coding page and its two editor modes.
@@ -88,7 +89,12 @@ export default (
 
     const ProjectNameInput = tag(
         'input',
-        { type: 'text', placeholder: 'Project name...' },
+        {
+            type: 'text',
+            placeholder: 'Project name...',
+            // stays in the bar with the simplified menu on
+            class: 'keep-simplified',
+        },
         on('change', () =>
             localStorage.setItem('projectName', ProjectNameInput.value),
         ),
@@ -113,6 +119,10 @@ export default (
         ),
     )
     setMinimap(localStorage.getItem('minimap') === 'on')
+    // the simplified menu's View > Minimap
+    document.addEventListener(toggleMinimapEvent, () =>
+        setMinimap(MinimapToggle.getAttribute('aria-pressed') !== 'true'),
+    )
 
     // Undo and redo, for the editor on screen: what Ctrl+Z and Ctrl+Y do,
     // within reach on a touch screen. Each is off while there is nothing
@@ -142,29 +152,59 @@ export default (
     }
     document.addEventListener(historyChangeEvent, updateHistoryButtons)
 
+    const exportProject = async () => {
+        if (await ensureProjectName(ProjectNameInput)) {
+            currentMode.saveCode(ProjectNameInput)
+        }
+    }
+    const importProject = () => currentMode.loadCode(ProjectNameInput)
+
+    const BrainButton = buildBrainButton({
+        getBlockers: () => currentMode?.getSendBlockers?.() ?? [],
+        getProjectName: () => ProjectNameInput.value,
+        getProjectFiles: (projectName) =>
+            currentMode.getProjectFiles(projectName),
+    })
+    BrainButton.classList.add('keep-simplified')
+
+    // With the simplified menu on, Export, Import and Switch Editor go
+    // behind one File button that opens a ring (radialMenu.js).
+    const FileButton = button(
+        { type: 'button', class: 'file-button keep-simplified' },
+        'File',
+        on('click', () =>
+            openRingMenu(FileButton, [
+                {
+                    icon: 'save',
+                    label: 'Save',
+                    colour: '#34B27D',
+                    act: exportProject,
+                },
+                {
+                    icon: 'open',
+                    label: 'Open',
+                    colour: '#4C7FD9',
+                    act: importProject,
+                },
+                {
+                    icon: 'code',
+                    label: currentMode === blockMode ? 'Python' : 'Blocks',
+                    colour: '#8B5CF6',
+                    act: () => switchEditor(),
+                },
+            ]),
+        ),
+    )
+
     const Toolbar = tag(
         'tool-bar',
         ProjectNameInput,
+        FileButton,
         UndoButton,
         RedoButton,
-        buildBrainButton({
-            getBlockers: () => currentMode?.getSendBlockers?.() ?? [],
-            getProjectName: () => ProjectNameInput.value,
-            getProjectFiles: (projectName) =>
-                currentMode.getProjectFiles(projectName),
-        }),
-        button(
-            'Export',
-            on('click', async () => {
-                if (await ensureProjectName(ProjectNameInput)) {
-                    currentMode.saveCode(ProjectNameInput)
-                }
-            }),
-        ),
-        button(
-            'Import',
-            on('click', () => currentMode.loadCode(ProjectNameInput)),
-        ),
+        BrainButton,
+        button('Export', on('click', exportProject)),
+        button('Import', on('click', importProject)),
         MinimapToggle,
         button(
             'Switch Editor',

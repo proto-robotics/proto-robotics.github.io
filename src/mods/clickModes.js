@@ -27,8 +27,13 @@ const MODE_TOASTS = {
 }
 
 /** @param {keyof MODE_TOASTS} mode */
-const announce = (mode) =>
+const announce = (mode) => {
+    // the simplified menu's Select has its own bar saying so
+    if (document.body.classList.contains('simplified') && mode !== 'disable') {
+        return
+    }
     showToast('info', ...MODE_TOASTS[mode], { key: 'click-mode' })
+}
 
 /**
  * Turns a block off, or back on. A shadow (a number in a slot) stands for
