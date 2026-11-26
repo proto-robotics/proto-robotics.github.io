@@ -3257,6 +3257,7 @@
     }
 
     .block-grid__panel {
+        transition: border-top-color 200ms ease;
         display: flex;
         flex-direction: column;
         min-height: 0;
@@ -3265,6 +3266,21 @@
         border-radius: 14px;
         background: rgba(255, 255, 255, 0.97);
         box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 10px 26px rgba(33, 36, 44, 0.2);
+    }
+
+    /* while it changes size, what is past its edge is not shown */
+    .block-grid__panel.is-resizing {
+        overflow: hidden;
+    }
+
+    .block-grid__panel.is-resizing > .block-grid__body {
+        overflow: hidden;
+    }
+
+    /* a change of category: the body slides in as one (each tile popping
+       in one after another is for the panel's first opening) */
+    .block-grid.is-switching .block-grid__tile {
+        animation: none;
     }
 
     @keyframes block-grid-in {

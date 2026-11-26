@@ -2550,7 +2550,57 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
         /** The tab shown, for the arrows. */
         let current = null
+        /**
+         * A change of category moves: the panel grows or shrinks from its
+         * size to the new one, and the new blocks slide in from the side
+         * of the column it came from (up the column, from above). A change
+         * while one is moving starts from where that one had got to.
+         */
+        const SWITCH_MS = 200
+        /** 1 for a category lower in the column than `from`, -1 for higher. */
+        const wayFrom = (from, to) => {
+            const order = (name) => [...Column.children].findIndex((Button) => Button.dataset.tab === name)
+            return Math.sign(order(to) - order(from)) || 1
+        }
+        const animateSwitch = (was, way) => {
+            const now = Panel.getBoundingClientRect()
+            const ease = 'cubic-bezier(0.2, 0.8, 0.3, 1)'
+            if (Math.abs(now.width - was.width) > 1 || Math.abs(now.height - was.height) > 1) {
+                Panel.classList.add('is-resizing')
+                const resize = Panel.animate(
+                    [
+                        { width: `${was.width}px`, height: `${was.height}px` },
+                        { width: `${now.width}px`, height: `${now.height}px` },
+                    ],
+                    { duration: SWITCH_MS, easing: ease },
+                )
+                // (a cancelled one says so late, after the next has begun)
+                const done = () => {
+                    if (!Panel.getAnimations().length) Panel.classList.remove('is-resizing')
+                }
+                resize.onfinish = done
+                resize.oncancel = done
+            }
+            Body.animate(
+                [
+                    { opacity: 0, transform: `translateY(${way * 18}px)` },
+                    { opacity: 1, transform: 'none' },
+                ],
+                { duration: SWITCH_MS, easing: ease },
+            )
+        }
         const show = (name) => {
+            const from = current
+            // (the size it is now, mid-change or not, to grow from)
+            const was = from ? Panel.getBoundingClientRect() : null
+            for (const running of [...Panel.getAnimations(), ...Body.getAnimations()]) running.cancel()
+            fill(name)
+            if (was && from !== name) {
+                Grid.classList.add('is-switching')
+                animateSwitch(was, wayFrom(from, name))
+            }
+        }
+        const fill = (name) => {
             current = name
             const tab = tabs.find((each) => each.name === name)
             const look = categories().find((each) => each.name === name)
