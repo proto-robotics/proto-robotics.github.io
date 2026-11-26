@@ -1814,6 +1814,13 @@
         overflow: hidden;
     }
 
+    /* with the simplified menu on, top right: the categories are down the
+       left, where it sits otherwise */
+    body.simplified .blockly-minimap {
+        left: auto !important;
+        right: 20px !important;
+    }
+
     .blockly-focus-region {
         fill: var(--blue-soft) !important;
     }
@@ -3221,14 +3228,6 @@
         grid-column: 1 / -1;
         margin: 8px 4px;
         color: var(--text-muted);
-    }
-
-    .canvas-tidy-button {
-        right: 94px;
-        bottom: 28px;
-        width: 54px;
-        height: 54px;
-        background: #0ea5c6;
     }
 
     .canvas-view-button {

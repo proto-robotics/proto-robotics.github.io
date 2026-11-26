@@ -1053,7 +1053,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             // Devices, above Tidy Up and View, when it reaches across them
             let low = reach
             let high = box.height - reach
-            for (const Corner of [TidyButton, ViewButton]) {
+            for (const Corner of [ViewButton]) {
                 const corner = Corner?.getBoundingClientRect()
                 if (!corner?.width) continue
                 const from = corner.left - box.left
@@ -1703,6 +1703,12 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /** Zoom and the minimap; zooming keeps the ring, to zoom again. */
     const viewItems = () => [
+        {
+            icon: 'tidy',
+            label: 'Tidy Up',
+            colour: VIEW_COLOUR,
+            act: doThen(() => tidyUp()),
+        },
         {
             icon: 'zoomIn',
             label: 'Zoom In',
@@ -2567,14 +2573,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         () => ring(viewItems(), { icon: 'x', label: 'Close', act: close }),
         'above',
     )
-    // Tidy Up, by View: lines the stacks up, no ring
-    const TidyButton = el('button', 'canvas-ring-button canvas-tidy-button', lucide('tidy', 24))
-    TidyButton.type = 'button'
-    TidyButton.title = 'Tidy Up'
-    TidyButton.setAttribute('aria-label', 'Tidy Up')
-    // cleanUp lines the stacks up from the canvas's corner, which is under
-    // the categories: the view then moves so they start right of them
-    TidyButton.addEventListener('click', () => {
+    // Tidy Up (in View) lines the stacks up from the canvas's corner, which
+    // is under the categories: the view then moves so they start right of
+    // them
+    var tidyUp = () => {
         workspace.cleanUp()
         const canvas = Canvas.getBoundingClientRect()
         const top = canvas.top + 4
@@ -2586,8 +2588,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const column = Column.getBoundingClientRect()
         const want = { x: (column.width ? column.right - canvas.left : 0) + 24, y: top - canvas.top + 20 }
         workspace.scroll(want.x - at.x * scale, want.y - at.y * scale)
-    })
-    Canvas.append(TidyButton)
+    }
 
     // a click (Blockly's: a press that did not drag)
     const onClick = (event) => {
@@ -2671,7 +2672,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerup', onNoteUp, true)
         Column.remove()
         ViewButton.remove()
-        TidyButton.remove()
         document.removeEventListener('keydown', onKey)
         document.removeEventListener('pointermove', onSlide, true)
         document.removeEventListener('pointerup', onLetGo, true)
