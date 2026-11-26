@@ -410,7 +410,8 @@ const pictureCache = new Map()
 
 /**
  * The two corner pictures for a panel in one colour (left and right, as
- * the top bar's), as CSS `url(...)` values, made once per colour.
+ * the top bar's), as CSS `url(...)` values, made once per colour. Fainter
+ * than the others: the blocks in front are the same colour.
  * @param {string} colour `#rrggbb`.
  * @returns {{left: string, right: string}}
  */
@@ -418,8 +419,8 @@ export const mosaicPicturesIn = (colour) => {
     if (!pictureCache.has(colour)) {
         const palette = shadesOf(colour)
         pictureCache.set(colour, {
-            left: mosaicPicture({ side: 'left', seed: 77, palette, cols: 14, rows: 4 }),
-            right: mosaicPicture({ side: 'right', seed: 42, palette, cols: 12, rows: 4 }),
+            left: mosaicPicture({ side: 'left', seed: 77, palette, cols: 14, rows: 4, opacity: 0.16 }),
+            right: mosaicPicture({ side: 'right', seed: 42, palette, cols: 12, rows: 4, opacity: 0.16 }),
         })
     }
     return pictureCache.get(colour)
