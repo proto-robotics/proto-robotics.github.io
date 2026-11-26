@@ -223,10 +223,11 @@ const wedgePath = (inner, outer, a0, a1) => {
  * @param {RingItem[]} items
  * @param {{icon: string, label: string}} middle
  */
-const ringWheel = (items, middle) => {
+const ringWheel = (items, middle, scale = 1) => {
     const count = items.length
+    const compact = scale < 1
     const radius =
-        count === 1 ? 114 : count <= 2 ? 124 : count <= 4 ? 130 : count <= 7 ? 150 : 172
+        (count === 1 ? 114 : count <= 2 ? 124 : count <= 4 ? 130 : count <= 7 ? 150 : 172) * scale
     const hub = radius * 0.34
     const Wheel = el('div', 'wheel ring-wheel__disc')
     Wheel.style.width = Wheel.style.height = `${radius * 2}px`
@@ -268,7 +269,7 @@ const ringWheel = (items, middle) => {
         Item.style.top = `${radius + Math.sin(angle) * out}px`
         Item.style.setProperty('--colour', colour)
         Item.style.setProperty('--delay', `${index * 25}ms`)
-        const Tile = el('span', 'ring-wheel__tile', item.icon ? lucide(item.icon, 24) : '')
+        const Tile = el('span', 'ring-wheel__tile', item.icon ? lucide(item.icon, compact ? 18 : 24) : '')
         if (item.image) {
             const Image = el('img')
             Image.src = item.image
@@ -283,7 +284,7 @@ const ringWheel = (items, middle) => {
         return { item, Wedge, Item, angle, step }
     })
 
-    const Middle = el('button', 'radial-middle ring-wheel__hub', lucide(middle.icon, 26))
+    const Middle = el('button', 'radial-middle ring-wheel__hub', lucide(middle.icon, compact ? 18 : 26))
     Middle.type = 'button'
     Middle.title = middle.label
     Middle.setAttribute('aria-label', middle.label)
@@ -304,9 +305,10 @@ const OUTER_GAP = 8
  * @param {number} angle The middle of the button's wedge, in radians.
  * @param {RingItem[]} children
  */
-const outerArc = (Wheel, radius, angle, children) => {
-    const inner = radius + OUTER_GAP
-    const outer = inner + OUTER_BAND
+const outerArc = (Wheel, radius, angle, children, scale = 1) => {
+    const compact = scale < 1
+    const inner = radius + OUTER_GAP * scale
+    const outer = inner + Math.max(58, OUTER_BAND * scale)
     const Arc = el('div', 'ring-wheel__outer')
     const Disc = document.createElementNS(SVG_NS, 'svg')
     Disc.setAttribute('class', 'wheel-disc')
@@ -321,7 +323,7 @@ const outerArc = (Wheel, radius, angle, children) => {
     })
     Arc.append(Disc)
     // each button gets about as much arc as a tile and its name need
-    const step = Math.min(Math.PI / 4, 96 / ((inner + outer) / 2))
+    const step = Math.min(Math.PI / 4, (compact ? 66 : 96) / ((inner + outer) / 2))
     const start = angle - (step * (children.length - 1)) / 2
     const middle = (inner + outer) / 2
     const parts = children.map((item, index) => {
@@ -343,7 +345,7 @@ const outerArc = (Wheel, radius, angle, children) => {
         Item.style.top = `${radius + Math.sin(at) * middle}px`
         Item.style.setProperty('--colour', colour)
         Item.style.setProperty('--delay', `${index * 30}ms`)
-        Item.append(el('span', 'ring-wheel__tile', lucide(item.icon, 22)), el('span', 'ring-wheel__label'))
+        Item.append(el('span', 'ring-wheel__tile', lucide(item.icon, compact ? 16 : 22)), el('span', 'ring-wheel__label'))
         Item.lastChild.textContent = item.label
         Arc.append(Item)
         Wedge.addEventListener('pointerenter', () => Item.classList.add('is-hover'))
@@ -932,13 +934,17 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      * @param {RingItem[]} items `opens` marks one that opens another ring.
      * @param {{icon: string, label: string, act: () => void}} middle
      */
-    const ring = (items, middle) => {
+    /**
+     * @param {{scale?: number}} [options] `scale` under 1 draws it smaller
+     *     (the block ring), names still big enough to read.
+     */
+    const ring = (items, middle, { scale = 1 } = {}) => {
         const opener = openedBy
         close({ keep: true })
         openedBy = opener
         opener?.classList.add('is-open')
-        const { Wheel, radius, Middle, parts } = ringWheel(items, middle)
-        Menu = el('div', 'radial-menu ring-wheel')
+        const { Wheel, radius, Middle, parts } = ringWheel(items, middle, scale)
+        Menu = el('div', scale < 1 ? 'radial-menu ring-wheel ring-wheel--compact' : 'radial-menu ring-wheel')
         const Ring = Menu
         // where it hangs from, moved just enough to be all on the canvas
         // (again, further, when an outer arc opens)
@@ -979,7 +985,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 placeRing(radius + 10)
                 return
             }
-            const arc = outerArc(Wheel, radius, part.angle, part.item.children)
+            const arc = outerArc(Wheel, radius, part.angle, part.item.children, scale)
             for (const child of arc.parts) {
                 child.Wedge.radialItem = child.Item
                 wire(child.Wedge, child.item.act)
@@ -1756,7 +1762,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 children: [
                 {
                     icon: 'clipboard',
-                    label: 'To Clipboard',
+                    label: 'Clipboard',
                     colour: CLIPBOARD_COLOUR,
                     act: doThen(() => {
                         if (copyToClipboard(workspace, [block])) {
@@ -1780,7 +1786,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     ? [
                           {
                               icon: 'inputs',
-                              label: block.getInputsInline() ? 'Inputs Outside' : 'Inputs Inline',
+                              // (short, for the small arc; the icon shows the swap)
+                              label: 'Inputs',
                               act: grouped(() => block.setInputsInline(!block.getInputsInline())),
                           },
                       ]
@@ -1990,7 +1997,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     // a click on a block: what can be done to it
     const blockMenu = (block) =>
-        ring(blockChanges(block), { icon: 'x', label: 'Close', act: close })
+        ring(blockChanges(block), { icon: 'x', label: 'Close', act: close }, { scale: 0.6 })
 
     // ---- the buttons on the canvas: Add Block, top left; View, bottom right ----
 
