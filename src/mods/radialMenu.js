@@ -1858,22 +1858,47 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /**
      * In select mode a press on a block only picks it (clickModes.js keeps
-     * the drag from Blockly). A press on a block that moves ends Select and
-     * is an ordinary drag of that block, snapping and all, from where it
-     * was pressed: moving blocks is not picking them.
+     * the drag from Blockly). A press that moves ends Select and drags:
+     * on a picked block, all that is picked moves together; Blockly drags
+     * the block pressed (it snaps like any drag) and the other picks follow
+     * it, keeping where they were from it, as one undo step. On a block
+     * not picked, it is an ordinary drag of that block.
      */
     const dragPicks = (down) => {
         if (!SelectBar || down.button !== 0) return
-        if (!down.target.closest?.('.blocklyBlockCanvas [data-id]')) return
+        const pressedNode = down.target.closest?.('.blocklyBlockCanvas [data-id]')
+        if (!pressedNode) return
+        // the pick the press is in (the block pressed, or a picked block over it)
+        const picked = new Set(selectionTops())
+        let lead = null
+        for (let node = pressedNode; node && !lead; node = node.parentElement?.closest('[data-id]')) {
+            const block = workspace.getBlockById(node.dataset.id)
+            if (picked.has(block)) lead = block
+        }
         const onMove = (move) => {
             if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 5) return
             stop()
+            const followers = lead ? [...picked].filter((block) => block !== lead) : []
             stopSelecting()
             dragLocks.delete(workspace)
+            const leadFrom = lead?.getRelativeToSurfaceXY()
+            const undoMark = workspace.getUndoStack().length
+            const from = new Map(followers.map((block) => [block, block.getRelativeToSurfaceXY()]))
+            // all of it one undo step: Blockly's drag of the lead and the
+            // others' moves (and their coming out of their stacks) share the
+            // drag's event group, taken once Blockly has started it
+            let group = null
+            const joinDrag = () => {
+                if (group) return
+                group = Blockly.Events.getGroup() || (Blockly.Events.setGroup(true), Blockly.Events.getGroup())
+                Blockly.Events.setGroup(group)
+                for (const block of followers) {
+                    if (block.getParent()) block.unplug(false)
+                }
+            }
             // the press again, where it began, now that Blockly may have it;
             // the pointer's next moves carry the drag on
-            const under = document.elementFromPoint(down.clientX, down.clientY)
-            under?.dispatchEvent(
+            document.elementFromPoint(down.clientX, down.clientY)?.dispatchEvent(
                 new PointerEvent('pointerdown', {
                     bubbles: true,
                     cancelable: true,
@@ -1887,6 +1912,48 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     isPrimary: true,
                 }),
             )
+            if (!followers.length) return
+            // the others follow the lead block wherever Blockly puts it
+            const follow = (final) => {
+                if (lead.isDisposed()) return
+                joinDrag()
+                const at = lead.getRelativeToSurfaceXY()
+                const dx = at.x - leadFrom.x
+                const dy = at.y - leadFrom.y
+                Blockly.Events.setGroup(group)
+                for (const [block, start] of from) {
+                    if (block.isDisposed()) continue
+                    const now = block.getRelativeToSurfaceXY()
+                    block.moveBy(start.x + dx - now.x, start.y + dy - now.y)
+                }
+                Blockly.Events.setGroup(false)
+                if (final) {
+                    for (const block of from.keys()) if (!block.isDisposed()) block.bringToFront?.()
+                    // one undo step for the whole drag: Blockly records its
+                    // drag of the lead with no event group, and fires events
+                    // a moment late, so once they are in, everything
+                    // recorded since the drag began is put in one
+                    setTimeout(() => {
+                        const whole = Blockly.utils.idGenerator.genUid()
+                        for (const event of workspace.getUndoStack().slice(undoMark)) event.group = whole
+                    }, 60)
+                }
+            }
+            let frame = 0
+            const tick = () => {
+                follow(false)
+                frame = requestAnimationFrame(tick)
+            }
+            frame = requestAnimationFrame(tick)
+            const end = () => {
+                document.removeEventListener('pointerup', end, true)
+                document.removeEventListener('pointercancel', end, true)
+                cancelAnimationFrame(frame)
+                // after Blockly has dropped (and maybe snapped) the lead
+                setTimeout(() => follow(true), 0)
+            }
+            document.addEventListener('pointerup', end, true)
+            document.addEventListener('pointercancel', end, true)
         }
         const stop = () => {
             document.removeEventListener('pointermove', onMove, true)
