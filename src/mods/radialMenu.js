@@ -557,7 +557,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const inside = [Menu, SelectBar, gridOpen() ? Column : null].some((Part) =>
             Part?.contains(event.target),
         )
-        if (inside) {
+        // on or close by the placeholder is still Add Block there: the panel
+        // and the placeholder stay
+        if (inside || nearGhost({ x: event.clientX, y: event.clientY }, event.target)) {
             return
         }
         if (Canvas.contains(event.target)) {
@@ -625,6 +627,25 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (stray.length) quietly(() => stray.forEach((block) => block.dispose(true)))
     }
     workspace.addChangeListener(sweepPlaceholders)
+    /** How far round the placeholder a press still counts as on it, in pixels. */
+    const GHOST_REACH = 22
+    /**
+     * Whether `point` (in the page) is on or close by the placeholder; a
+     * press on another block (the one over it, say) is that block's.
+     * @param {Element} [target] What was pressed, if known.
+     */
+    var nearGhost = (point, target) => {
+        if (!Ghost || Ghost.isDisposed()) return false
+        const on = target?.closest?.('.blocklyBlockCanvas [data-id]')
+        if (on && !Ghost.getSvgRoot().contains(on)) return false
+        const box = Ghost.getSvgRoot().getBoundingClientRect()
+        return (
+            point.x >= box.left - GHOST_REACH &&
+            point.x <= box.right + GHOST_REACH &&
+            point.y >= box.top - GHOST_REACH &&
+            point.y <= box.bottom + GHOST_REACH
+        )
+    }
     /** How wide a slot by a block reaches, in workspace units. */
     const GHOST = { w: 170, h: 40 }
     /**
@@ -2814,6 +2835,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (!isOn() || SelectBar || event.type !== Blockly.Events.CLICK) {
             return
         }
+        // a click on or by the placeholder: Add Block there is open already
+        const onOther = event.targetType === 'block' && event.blockId !== Ghost?.id
+        if (!onOther && nearGhost(press)) return
         anchor = press
         // on the empty canvas, only a click just over or under a block
         // opens a ring (its other tools are buttons)
