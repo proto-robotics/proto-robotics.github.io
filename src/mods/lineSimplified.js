@@ -21,7 +21,7 @@
 import * as Blockly from 'blockly'
 import { pythonGenerator } from 'blockly/python'
 import { indentLess, indentMore, cursorCharLeft, cursorCharRight } from '@codemirror/commands'
-import { StateEffect } from '@codemirror/state'
+import { Compartment, StateEffect } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view'
 
 import { blockSet, categoryLooks, deviceKinds } from '../libraries/engine'
@@ -393,6 +393,51 @@ export const startLineSimplified = (view, Editor, hooks = {}) => {
     listen(view.dom, 'input', showHint)
     view.dispatch({ effects: StateEffect.appendConfig.of(EditorView.updateListener.of((update) => update.docChanged && showHint())) })
 
+    // ---- the keyboard: only after the ring's Type ----
+    // (on a touch screen with the simplified menu on, a tap in the code
+    // moves the cursor and no keyboard comes up; Type in a line's ring
+    // brings it up, and it stays until the code loses the focus or the
+    // keyboard is put away)
+    let typing = false
+    const keyboardMode = new Compartment()
+    const keyboardAttrs = () =>
+        EditorView.contentAttributes.of(isOn() && usesNumberPad() && !typing ? { inputmode: 'none' } : {})
+    view.dispatch({ effects: StateEffect.appendConfig.of(keyboardMode.of(keyboardAttrs())) })
+    const setTyping = (on) => {
+        typing = on
+        view.dispatch({ effects: keyboardMode.reconfigure(keyboardAttrs()) })
+    }
+    const keyboardWatch = new MutationObserver(() => setTyping(typing))
+    keyboardWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+    stops.push(() => keyboardWatch.disconnect())
+    listen(view.contentDOM, 'blur', () => typing && setTyping(false))
+    // the keyboard put away (the page grows back): no more typing
+    // (the tallest the page has been at this width: a turn of the screen
+    // starts again)
+    let tallest = innerHeight
+    let wide = innerWidth
+    let keyboardWasUp = false
+    listen(window, 'resize', () => {
+        if (innerWidth !== wide) {
+            wide = innerWidth
+            tallest = innerHeight
+            keyboardWasUp = false
+            return
+        }
+        tallest = Math.max(tallest, innerHeight)
+        const up = innerHeight < tallest - 120
+        if (typing && keyboardWasUp && !up) setTyping(false)
+        keyboardWasUp = up
+    })
+    /** Brings the keyboard up with the cursor at the end of a line. */
+    const typeOn = (number) => {
+        const end = view.state.doc.line(Math.min(number, view.state.doc.lines)).to
+        view.contentDOM.blur()
+        setTyping(true)
+        view.dispatch({ selection: { anchor: end }, scrollIntoView: true })
+        view.focus()
+    }
+
     // ---- a line's ring ----
     const lineRing = (number, Anchor) => {
         const doc = view.state.doc
@@ -407,6 +452,7 @@ export const startLineSimplified = (view, Editor, hooks = {}) => {
         openRingMenu(Anchor, [
             { icon: 'above', label: 'Add Above', colour: '#34B27D', act: () => askWhere(number, 'above') },
             { icon: 'below', label: 'Add Below', colour: '#34B27D', act: () => askWhere(number, 'below') },
+            ...(usesNumberPad() ? [{ icon: 'keyboard', label: 'Type', act: () => typeOn(number) }] : []),
             {
                 icon: 'copy',
                 label: 'Copy',
@@ -668,7 +714,7 @@ export const startLineSimplified = (view, Editor, hooks = {}) => {
     key('→', () => cursorCharRight(view), 'Right')
     stops.push(() => Keys.remove())
     const placeKeys = () => {
-        const show = isOn() && usesNumberPad() && view.hasFocus
+        const show = isOn() && usesNumberPad() && view.hasFocus && typing
         // (put on the page when first wanted: the page is built after this)
         if (show && !Keys.isConnected) document.body.append(Keys)
         Keys.classList.toggle('is-shown', show)
