@@ -13,7 +13,8 @@ import { buildSiteNav } from './buildSiteChrome'
  * @returns {HTMLElement[]} Top-level page elements.
  */
 export default function BuildCheatSheet() {
-    const content = buildCheatSheetContent()
+    // the section tabs down the left, as in the editor's drawer
+    const content = buildCheatSheetContent({ tabsAside: true })
     const codingHomePath = window.location.pathname
     const navbar = buildSiteNav({
         tagline: 'Cheatsheet',
