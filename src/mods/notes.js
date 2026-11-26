@@ -130,7 +130,7 @@ const crosses = (a, b, rect) => {
  * @returns {{from: object, to: object, turns: object[]} | null} The way
  *     found (its start, end and the turning points between), or null.
  */
-const shortestWay = (starts, ends, rectangles) => {
+const shortestWay = (starts, ends, rectangles, { startCost = () => 0, endCost = () => 0 } = {}) => {
     // a segment may run along a rectangle's edge, not go into it
     const solid = rectangles.map((rect) => ({
         x: rect.x + 1,
@@ -149,15 +149,24 @@ const shortestWay = (starts, ends, rectangles) => {
         .filter((corner) => !solid.some((rect) => contains(rect, corner)))
     const nodes = [...starts, ...corners, ...ends]
     const firstEnd = starts.length + corners.length
-    const cost = nodes.map((_, i) => (i < starts.length ? 0 : Infinity))
+    // (a start's own cost, and an end's added when it is reached, keep the
+    // ones in use unless another way is clearly shorter)
+    const cost = nodes.map((_, i) => (i < starts.length ? startCost(starts[i]) : Infinity))
     const back = nodes.map(() => -1)
     const done = nodes.map(() => false)
+    const reached = nodes.map(() => false)
     for (;;) {
         let at = -1
         for (let i = 0; i < nodes.length; i++) {
             if (!done[i] && cost[i] < Infinity && (at < 0 || cost[i] < cost[at])) at = i
         }
         if (at < 0) return null
+        if (at >= firstEnd && !reached[at]) {
+            // its own cost on top, then it waits its turn again
+            reached[at] = true
+            cost[at] += endCost(nodes[at])
+            continue
+        }
         if (at >= firstEnd) {
             const path = [nodes[at]]
             for (let i = back[at]; i >= 0; i = back[i]) path.unshift(nodes[i])
@@ -220,10 +229,10 @@ const sampleCurve = (d) => {
 const meanGap = (a, b) => a.reduce((sum, point, i) => sum + distance(point, b[i]), 0) / a.length
 /** A way between two drawings: t from 0 (a) to 1 (b). */
 const between = (a, b, t) => a.map((point, i) => ({ x: point.x + (b[i].x - point.x) * t, y: point.y + (b[i].y - point.y) * t }))
-/** A link that changes more than this (on average) slides to its new way. */
-const JUMP = 22
-/** How long the slide takes, in ms. */
-const SLIDE_MS = 260
+/** How quickly a link eases to its new way (ms to go about two thirds). */
+const EASE_MS = 70
+/** How much shorter another way must be to take over from the one in use. */
+const STICK = 18
 
 /** How far a link keeps from the blocks it goes round. */
 const LINK_CLEARANCE = 14
@@ -468,56 +477,98 @@ export const startNotes = (workspace, onChange) => {
                 r.x + r.w > Math.min(rect.x, by.x) - 300 &&
                 r.y < Math.max(rect.y + rect.h, by.y + by.h) + 300 &&
                 r.y + r.h > Math.min(rect.y, by.y) - 300
-            // a block inside another: the blocks it sits in (and before it
-            // in their stacks) are crossed, not gone round
+            // a block inside another: the blocks it sits in are crossed (by a
+            // lane), not gone round. Only those: the blocks before one in its
+            // stack are in the way like any other. Each holder's lane runs
+            // up and down when what it holds is in a socket, across when it
+            // is in a C-shape's mouth.
             const inner = Boolean(block.getSurroundParent())
             const round = new Set()
-            for (let up = block.getParent(); up; up = up.getParent()) round.add(up)
-            const others = workspace
-                .getAllBlocks(false)
-                .filter(
-                    (other) =>
-                        other !== block &&
-                        !round.has(other) &&
-                        !other.isShadow() &&
-                        !other.isInsertionMarker(),
-                )
-                .map(blockRect)
-                .filter(near)
-                .map((r) => ({
-                    x: r.x - LINK_CLEARANCE,
-                    y: r.y - LINK_CLEARANCE,
-                    w: r.w + LINK_CLEARANCE * 2,
-                    h: r.h + LINK_CLEARANCE * 2,
-                }))
-            // The blocks round an inner block are solid but for a lane in
-            // line with it, so the line comes straight in to it and crosses
-            // none of their words: up or down to a block in a socket, in
-            // from the side to one in a C-shape's mouth.
-            const sideways = !block.outputConnection
-            for (const up of round) {
-                const r = blockRect(up)
-                const parts = sideways
-                    ? [
-                          { x: r.x, y: r.y, w: r.w, h: by.y - r.y },
-                          { x: r.x, y: by.y + by.h, w: r.w, h: r.y + r.h - (by.y + by.h) },
-                      ]
-                    : [
-                          { x: r.x, y: r.y, w: by.x - r.x, h: r.h },
-                          { x: by.x + by.w, y: r.y, w: r.x + r.w - (by.x + by.w), h: r.h },
-                      ]
-                for (const part of parts) {
-                    if (part.w > 1 && part.h > 1 && near(part)) others.push(part)
+            const laneAcross = new Map()
+            for (let child = block, up = block.getSurroundParent(); up; child = up, up = up.getSurroundParent()) {
+                round.add(up)
+                // the block of this holder's that `child` is in (it may be
+                // further down a stack in the mouth)
+                let top = child
+                while (top.getParent() && top.getParent() !== up) top = top.getParent()
+                laneAcross.set(up, !top.outputConnection)
+            }
+            // What is in the way, with the blocks in `laned` crossed by a lane
+            // in line with the linked block (and not gone round): solid but
+            // for that lane, so the line comes straight in and crosses none
+            // of their words.
+            const obstaclesWith = (laned, flip = false) => {
+                const blocks = workspace
+                    .getAllBlocks(false)
+                    .filter(
+                        (other) =>
+                            other !== block &&
+                            !laned.has(other) &&
+                            !other.isShadow() &&
+                            !other.isInsertionMarker(),
+                    )
+                    .map(blockRect)
+                    .filter(near)
+                    .map((r) => ({
+                        x: r.x - LINK_CLEARANCE,
+                        y: r.y - LINK_CLEARANCE,
+                        w: r.w + LINK_CLEARANCE * 2,
+                        h: r.h + LINK_CLEARANCE * 2,
+                    }))
+                for (const up of laned) {
+                    const r = blockRect(up)
+                    const parts = (laneAcross.get(up) ?? !block.outputConnection) !== flip
+                        ? [
+                              { x: r.x, y: r.y, w: r.w, h: by.y - r.y },
+                              { x: r.x, y: by.y + by.h, w: r.w, h: r.y + r.h - (by.y + by.h) },
+                          ]
+                        : [
+                              { x: r.x, y: r.y, w: by.x - r.x, h: r.h },
+                              { x: by.x + by.w, y: r.y, w: r.x + r.w - (by.x + by.w), h: r.h },
+                          ]
+                    for (const part of parts) {
+                        if (part.w > 1 && part.h > 1 && near(part)) blocks.push(part)
+                    }
                 }
+                return blocks
             }
             const starts = SIDES.flatMap((side) =>
                 SNAP_FRACTIONS.map((t) => ({ side, t, ...pointOn(rect, side, t) })),
             )
-            const ends = SIDES.flatMap((side) =>
-                [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => pointOn(by, side, t)),
-            ).filter((point) => !others.some((r) => contains({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 }, point)))
-            const way =
-                (ends.length && shortestWay(starts, ends, [...others, rect, by])) || null
+            // the side and the end in use stay, unless another way is
+            // shorter by more than STICK: no flicking between two near ties
+            const used = shown.get(id)
+            const search = (laned, flip = false) => {
+                const others = obstaclesWith(laned, flip)
+                const ends = SIDES.flatMap((side) =>
+                    [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => ({ key: `${side}:${t}`, ...pointOn(by, side, t) })),
+                ).filter(
+                    (point) =>
+                        !others.some((r) => contains({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 }, point)),
+                )
+                return (
+                    (ends.length &&
+                        shortestWay(starts, ends, [...others, rect, by], {
+                            startCost: (start) =>
+                                start.side === link.side && start.t === link.t ? 0 : STICK,
+                            endCost: (end) => (used?.end === end.key ? 0 : STICK),
+                        })) ||
+                    null
+                )
+            }
+            // First with lanes through the blocks it is in only. Packed in a
+            // stack with no way in from over or under it, then in from the
+            // side along its own row (crossing only its holder's words);
+            // last, down through the blocks over it in the stack.
+            let way = search(round)
+            if (!way && inner) {
+                way = search(round, true)
+            }
+            if (!way && inner) {
+                const stack = new Set(round)
+                for (let up = block.getParent(); up; up = up.getParent()) stack.add(up)
+                way = search(stack)
+            }
             const fallback = nearestSnap(rect, nearestOnEdge(by, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }))
             const snap = way?.from ?? fallback
             if (snap.side !== link.side || snap.t !== link.t) {
@@ -527,28 +578,28 @@ export const startNotes = (workspace, onChange) => {
             const turns = way?.turns ?? []
             const to = way?.to ?? nearestOnEdge(by, from)
             const layer = inner ? linesOver : lines
-            // A small change (a drag) is drawn as it is; a big one (the way
-            // flips round the other side of a block) slides there.
+            // The line eases toward its new way each frame, all the time
+            // (no snapping on small changes and sliding on big ones), and
+            // its two ends are held on the note and the block exactly.
             const target = sampleCurve(curveThrough([from, ...turns, to]))
             let state = shown.get(id)
             if (!state) {
-                state = { points: target, slide: null }
-            } else if (state.slide) {
-                state.slide.to = target
-            } else if (meanGap(state.points, target) > JUMP) {
-                state.slide = { from: state.points, to: target, start: now }
+                state = { points: target, time: now }
             } else {
-                state.points = target
+                // (one frame at most: after a still spell the first step is not a jump)
+                const step = Math.min(now - state.time, 17)
+                const eased = between(state.points, target, 1 - Math.exp(-step / EASE_MS))
+                const last = SAMPLES - 1
+                const head = { x: target[0].x - eased[0].x, y: target[0].y - eased[0].y }
+                const tail = { x: target[last].x - eased[last].x, y: target[last].y - eased[last].y }
+                state.points = eased.map((point, i) => ({
+                    x: point.x + head.x * (1 - i / last) + tail.x * (i / last),
+                    y: point.y + head.y * (1 - i / last) + tail.y * (i / last),
+                }))
+                state.time = now
+                if (meanGap(state.points, target) > 0.4) sliding = true
             }
-            if (state.slide) {
-                const t = Math.min(1, (now - state.slide.start) / SLIDE_MS)
-                state.points = between(state.slide.from, state.slide.to, 1 - (1 - t) ** 3)
-                if (t >= 1) {
-                    state.slide = null
-                } else {
-                    sliding = true
-                }
-            }
+            state.end = way?.to?.key ?? null
             shown.set(id, state)
             const drawn = state.points
             const d = `M ${drawn.map((point) => `${point.x} ${point.y}`).join(' L ')}`
