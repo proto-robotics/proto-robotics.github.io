@@ -454,6 +454,26 @@ export const startNotes = (workspace, onChange) => {
                     w: r.w + LINK_CLEARANCE * 2,
                     h: r.h + LINK_CLEARANCE * 2,
                 }))
+            // The blocks round an inner block are solid but for a lane in
+            // line with it, so the line comes straight in to it and crosses
+            // none of their words: up or down to a block in a socket, in
+            // from the side to one in a C-shape's mouth.
+            const sideways = !block.outputConnection
+            for (const up of round) {
+                const r = blockRect(up)
+                const parts = sideways
+                    ? [
+                          { x: r.x, y: r.y, w: r.w, h: by.y - r.y },
+                          { x: r.x, y: by.y + by.h, w: r.w, h: r.y + r.h - (by.y + by.h) },
+                      ]
+                    : [
+                          { x: r.x, y: r.y, w: by.x - r.x, h: r.h },
+                          { x: by.x + by.w, y: r.y, w: r.x + r.w - (by.x + by.w), h: r.h },
+                      ]
+                for (const part of parts) {
+                    if (part.w > 1 && part.h > 1 && near(part)) others.push(part)
+                }
+            }
             const starts = SIDES.flatMap((side) =>
                 SNAP_FRACTIONS.map((t) => ({ side, t, ...pointOn(rect, side, t) })),
             )
