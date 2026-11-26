@@ -3193,15 +3193,33 @@
         border-top: 2px solid var(--line);
     }
 
+    /* drawn as the category pictures are (libraries/make/images): a
+       shine from the top, shade at the bottom, a darker ring, a thin
+       white symbol */
     .canvas-category__glyph {
         display: grid;
         place-items: center;
-        width: 26px;
-        height: 26px;
+        box-sizing: border-box;
+        width: 24px;
+        height: 24px;
+        margin: 1px;
+        border: 1.2px solid color-mix(in srgb, var(--colour) 53%, #000);
         border-radius: 50%;
-        background: var(--colour);
+        background:
+            linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.25)),
+            var(--colour);
         color: #fff;
         transition: scale 100ms ease;
+    }
+
+    .canvas-category__glyph svg {
+        stroke-width: 2.1;
+    }
+
+    /* in the panel's title, as big as a category's picture there */
+    .block-grid__head .canvas-category__glyph {
+        width: 28px;
+        height: 28px;
     }
 
     .canvas-categories .canvas-category img {

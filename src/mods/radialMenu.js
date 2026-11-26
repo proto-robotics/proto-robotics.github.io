@@ -2865,11 +2865,11 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             )
         }
         Column.append(el('hr'))
-        const Clip = columnButton('Clipboard', CLIPBOARD_COLOUR, el('span', 'canvas-category__glyph', lucide('clipboard', 20)), () =>
+        const Clip = columnButton('Clipboard', CLIPBOARD_COLOUR, el('span', 'canvas-category__glyph', lucide('clipboard', 16)), () =>
             openGrid('Clipboard', Clip),
         )
         // Note opens a page with a note to drag out, like a category
-        const NoteButton = columnButton('Note', NOTE_COLOUR, el('span', 'canvas-category__glyph', lucide('note', 20)), () =>
+        const NoteButton = columnButton('Note', NOTE_COLOUR, el('span', 'canvas-category__glyph', lucide('note', 16)), () =>
             openGrid('Note', NoteButton),
         )
     }
