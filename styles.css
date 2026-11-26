@@ -3045,12 +3045,12 @@
     }
 
     /* on: everything but the switch goes */
-    /* on: the bar keeps the project name, Send to Brain, Import and
-       Export; the
+    /* on: the bar keeps the PROTO logo, its corner patterns, the project
+       name, Send to Brain, Import and Export; the
        canvas keeps the Code, Issues and Cheatsheet drawers (Delete is in
        a block's ring, so the trash goes too). The rest is in the round
        menus (radialMenu.js). */
-    body.simplified nav.site-nav > :not(.site-nav__pinned, .site-nav__controls),
+    body.simplified nav.site-nav > :not(.site-nav__pinned, .site-nav__controls, .site-nav__brand, .mosaic),
     body.simplified tool-bar > :not(.keep-simplified),
     body.simplified .blocklyToolbox,
     body.simplified .blocklyFlyout,
