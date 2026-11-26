@@ -3337,8 +3337,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const { x, y } = local(point)
         const Ring = el('div', 'hold-ring')
         Ring.innerHTML =
-            '<svg viewBox="0 0 40 40" aria-hidden="true"><circle class="hold-ring__track" cx="20" cy="20" r="16"/>' +
-            '<circle class="hold-ring__fill" cx="20" cy="20" r="16"/></svg>'
+            '<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="hold-ring__track" cx="50" cy="50" r="44"/>' +
+            '<circle class="hold-ring__fill" cx="50" cy="50" r="44"/></svg>'
         Ring.style.left = `${x}px`
         Ring.style.top = `${y}px`
         Ring.style.setProperty('--hold-ms', `${HOLD_MS}ms`)

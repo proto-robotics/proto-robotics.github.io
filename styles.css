@@ -320,6 +320,11 @@
     }
 
     /* ---------- popup ---------- */
+    /* (holding the focus itself on a touch screen: no ring round it) */
+    dialog.popup-dialog:focus {
+        outline: none;
+    }
+
     dialog.popup-dialog {
         width: fit-content;
         height: fit-content;
@@ -3979,12 +3984,13 @@
         font-weight: 700;
     }
 
-    /* a hold on the empty canvas: a ring that fills, then Add Block */
+    /* a hold on the empty canvas: a ring that fills, then Add Block; big
+       enough to show all round the finger holding it */
     .hold-ring {
         position: absolute;
         z-index: 46;
-        width: 44px;
-        height: 44px;
+        width: 120px;
+        height: 120px;
         translate: -50% -50%;
         pointer-events: none;
         animation: wheel-fade 120ms ease-out;
@@ -3997,18 +4003,19 @@
     }
 
     .hold-ring__track {
-        fill: rgba(255, 255, 255, 0.85);
-        stroke: rgba(52, 178, 125, 0.25);
-        stroke-width: 4;
+        fill: rgba(255, 255, 255, 0.45);
+        stroke: rgba(52, 178, 125, 0.3);
+        stroke-width: 7;
     }
 
     .hold-ring__fill {
         fill: none;
         stroke: #34b27d;
-        stroke-width: 4;
+        stroke-width: 7;
         stroke-linecap: round;
-        stroke-dasharray: 100.53;
-        stroke-dashoffset: 100.53;
+        /* (the circle's length: 2 pi 44) */
+        stroke-dasharray: 276.46;
+        stroke-dashoffset: 276.46;
         animation: hold-fill var(--hold-ms, 550ms) linear forwards;
     }
 

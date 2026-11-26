@@ -44,7 +44,17 @@ export const PopUp = (...children) => {
             return
         }
 
+        // on a touch screen nothing is typed into until it is tapped: the
+        // pop-up itself takes the focus (a box would bring the keyboard up)
+        const touch = window.matchMedia?.('(pointer: coarse)').matches
+        if (touch) {
+            Dialog.setAttribute('autofocus', '')
+            Dialog.tabIndex = -1
+        }
         Dialog.showModal()
+        if (touch) {
+            return
+        }
         // start on the first control rather than the close button, which
         // would otherwise open with a focus ring on it
         Dialog.querySelector(
