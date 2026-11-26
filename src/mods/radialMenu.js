@@ -643,7 +643,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             placeholder.getSvgRoot().classList.add('proto-placeholder')
             placeholder.setMovable(false)
             placeholder.setDeletable(false)
-            if (slot.side === 'input') {
+            if (slot.side === 'free') {
+                placeholder.moveTo(new Blockly.utils.Coordinate(slot.at.x, slot.at.y))
+            } else if (slot.side === 'input') {
                 slot.connection.connect(placeholder.outputConnection)
             } else if (slot.side === 'inside') {
                 slot.connection.connect(placeholder.previousConnection)
@@ -1640,6 +1642,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /** Whether `block` (or the stack it tops) can go in a slot. */
     const slotFits = (slot, block) => {
+        // a free spot on the canvas takes any block
+        if (slot.side === 'free') return true
         if (slot.side === 'inside' || slot.side === 'input') {
             return Boolean(joinerFor(slot.connection, block))
         }
@@ -1662,7 +1666,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             const block = Blockly.serialization.blocks.append(stateOf(source), workspace, {
                 recordUndo: true,
             })
-            if (slot.side === 'inside') {
+            if (slot.side === 'free') {
+                block.moveTo(new Blockly.utils.Coordinate(slot.at.x, slot.at.y))
+            } else if (slot.side === 'inside') {
                 slot.connection.connect(block.previousConnection)
             } else if (slot.side === 'input') {
                 slot.connection.connect(block.outputConnection)
@@ -2252,7 +2258,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             showToast('info', 'No block fits there')
             return
         }
-        const own = blockEntries[slot.block.type]?.category?.name
+        const own = slot.block ? blockEntries[slot.block.type]?.category?.name : null
         const start = [own, lastTab].find((name) => tabs.some((tab) => tab.name === name)) ?? tabs[0].name
         showGhost(slot)
         blockGrid(tabs, (block) => {
@@ -2823,10 +2829,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                           .filter((block) => !block.isShadow())
                           .map((block) => socketAt(block, press))
                           .find(Boolean)
-            const slot = socket ?? near
-            if (slot) {
-                slotMenu(slot)
-            }
+            // anywhere else on the empty canvas: a free spot where it was
+            // clicked (the placeholder's top left at the click, a little up)
+            const at = Blockly.utils.svgMath.screenToWsCoordinates(
+                workspace,
+                new Blockly.utils.Coordinate(press.x, press.y),
+            )
+            slotMenu(socket ?? near ?? { side: 'free', at: { x: at.x - 12, y: at.y - 12 } })
         } else if (event.targetType === 'block') {
             let block = workspace.getBlockById(event.blockId)
             while (block?.isShadow()) {
