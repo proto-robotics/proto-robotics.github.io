@@ -65,6 +65,21 @@ import { numberShadows, field, numberOut, block } from './kit'
  * @property {object[]} categories
  */
 
+// A number field's editor asks a tablet for its number keyboard (Blockly's
+// is a plain text box): digits, the point and the minus, or digits alone
+// for a whole number that cannot go below 0.
+if (!FieldNumber.prototype.widgetCreate_.wantsNumberPad) {
+    const createEditor = FieldNumber.prototype.widgetCreate_
+    FieldNumber.prototype.widgetCreate_ = function (...args) {
+        const input = createEditor.apply(this, args)
+        const wholeAndUp = this.getPrecision?.() >= 1 && Number.isInteger(this.getPrecision()) && this.getMin?.() >= 0
+        input?.setAttribute?.('inputmode', wholeAndUp ? 'numeric' : 'decimal')
+        input?.setAttribute?.('enterkeyhint', 'done')
+        return input
+    }
+    FieldNumber.prototype.widgetCreate_.wantsNumberPad = true
+}
+
 // ---- the registry: every library spliced on this page -----------------------
 
 /** Device kinds by name, from every library, and old kind names to today's (devicesHelper.js holds them). */
