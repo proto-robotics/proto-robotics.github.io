@@ -638,6 +638,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (!Ghost || Ghost.isDisposed()) return false
         const on = target?.closest?.('.blocklyBlockCanvas [data-id]')
         if (on && !Ghost.getSvgRoot().contains(on)) return false
+        // a slot there of its own (a C's mouth by it, a socket) is that slot
+        if (
+            slotAt(point) ||
+            workspace.getAllBlocks(false).some((block) => block !== Ghost && !block.isShadow() && socketAt(block, point))
+        ) {
+            return false
+        }
         // its own shape: over a stack, its group holds the blocks under too
         const box = Ghost.pathObject.svgPath.getBoundingClientRect()
         return (
@@ -1595,7 +1602,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const reach = 46
         let best = null
         for (const block of workspace.getAllBlocks(false)) {
-            if (block.isShadow() || block.isInsertionMarker?.()) continue
+            // (the placeholder itself is no place to add a block by)
+            if (block.isShadow() || block.isInsertionMarker?.() || block === Ghost) continue
             // in the empty mouth of a C-shape (If, Repeat, Forever...)
             for (const input of block.inputList) {
                 const connection = input.connection
