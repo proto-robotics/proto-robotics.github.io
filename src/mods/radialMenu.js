@@ -97,6 +97,8 @@ const PREVIEW_ROOM = 64
 const RING_COLOUR = '#6B7280'
 /** View's wedge. */
 const VIEW_COLOUR = '#8B5CF6'
+/** Note's wedge: a sticky note's yellow. */
+const NOTE_COLOUR = '#E2B32B'
 /** Help's wedge. */
 const HELP_COLOUR = '#E0A21B'
 /** The clipboard's wedge and tab. */
@@ -1389,33 +1391,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         refreshSelectBar()
     }
 
-    const canvasChanges = () => [
-        {
-            icon: 'tidy',
-            label: 'Tidy Up',
-            act: doThen(() => workspace.cleanUp()),
-        },
-        {
-            icon: 'note',
-            label: 'Note',
-            act: doThen(() => {
-                const note = addNote(workspace)
-                note.moveTo(
-                    Blockly.utils.svgMath.screenToWsCoordinates(
-                        workspace,
-                        new Blockly.utils.Coordinate(press.x, press.y),
-                    ),
-                )
-                note.select?.()
-            }),
-        },
-        {
-            icon: 'select',
-            label: 'Select',
-            act: () => startSelecting(null),
-        },
-    ]
-
     const blockChanges = (block) => {
         const off = block.hasDisabledReason(Blockly.constants.MANUALLY_DISABLED)
         return [
@@ -1508,18 +1483,27 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
         const show = () =>
             ring(
-                tabs.map((tab) => ({
-                    image: tab.image,
-                    icon: tab.image ? undefined : tab.icon,
-                    label: tab.name,
-                    colour: tab.colour,
-                    opens: true,
-                    // (Add Block, pressed again, is the way back here)
-                    act: () => {
-                        openedBy?.classList.remove('is-open')
-                        wheel(tabs, pick, { start: tab.name })
+                [
+                    ...tabs.map((tab) => ({
+                        image: tab.image,
+                        icon: tab.image ? undefined : tab.icon,
+                        label: tab.name,
+                        colour: tab.colour,
+                        opens: true,
+                        // (Add Block, pressed again, is the way back here)
+                        act: () => {
+                            openedBy?.classList.remove('is-open')
+                            wheel(tabs, pick, { start: tab.name })
+                        },
+                    })),
+                    // a note on its own, in the middle of the canvas on screen
+                    {
+                        icon: 'note',
+                        label: 'Note',
+                        colour: NOTE_COLOUR,
+                        act: doThen(() => addNote(workspace).select?.()),
                     },
-                })),
+                ],
                 { icon: 'x', label: 'Close', act: close },
             )
         show()
@@ -1532,10 +1516,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const step = (added++ % 6) * 24
         return { x: box.left + box.width / 2 - 80 + step, y: box.top + box.height / 2 - 40 + step }
     }
-
-    // a click on the canvas: its tools, where it was clicked
-    const spaceMenu = () =>
-        ring(canvasChanges(), { icon: 'x', label: 'Close', act: close })
 
     // a click on a block: what can be done to it
     const blockMenu = (block) =>
@@ -1595,6 +1575,26 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         () => ring(viewItems(), { icon: 'x', label: 'Close', act: close }),
         'above',
     )
+    // Tidy Up, by View: lines the stacks up, no ring
+    const TidyButton = el('button', 'canvas-ring-button canvas-tidy-button', lucide('tidy', 24))
+    TidyButton.type = 'button'
+    TidyButton.title = 'Tidy Up'
+    TidyButton.setAttribute('aria-label', 'Tidy Up')
+    // cleanUp lines the stacks up from the canvas's corner, which is under
+    // Add Block and Devices: the view then moves so they start below them
+    TidyButton.addEventListener('click', () => {
+        workspace.cleanUp()
+        const top = TopLeft.getBoundingClientRect().bottom
+        const canvas = Canvas.getBoundingClientRect()
+        const scale = workspace.scale
+        const first = workspace.getTopBlocks(true)[0]
+        if (!first) return
+        const at = first.getRelativeToSurfaceXY()
+        // where the first stack should sit, in the canvas element's pixels
+        const want = { x: 24, y: top - canvas.top + 20 }
+        workspace.scroll(want.x - at.x * scale, want.y - at.y * scale)
+    })
+    Canvas.append(TidyButton)
 
     // a click (Blockly's: a press that did not drag)
     const onClick = (event) => {
@@ -1607,10 +1607,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             return
         }
         anchor = press
-        if (event.targetType === 'workspace') {
-            ripple(press)
-            spaceMenu()
-        } else if (event.targetType === 'block') {
+        // (a click on the empty canvas opens nothing: its tools are buttons)
+        if (event.targetType === 'block') {
             let block = workspace.getBlockById(event.blockId)
             while (block?.isShadow()) {
                 block = block.getParent()
@@ -1645,6 +1643,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerdown', onPress, true)
         TopLeft.remove()
         ViewButton.remove()
+        TidyButton.remove()
         document.removeEventListener('keydown', onKey)
         document.removeEventListener('pointermove', onSlide, true)
         document.removeEventListener('pointerup', onLetGo, true)

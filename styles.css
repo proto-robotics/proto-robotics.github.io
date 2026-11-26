@@ -3063,6 +3063,14 @@
         box-shadow: 0 2px 0 #355fae, 0 4px 10px rgba(33, 36, 44, 0.2);
     }
 
+    .canvas-tidy-button {
+        right: 162px;
+        bottom: 28px;
+        width: 54px;
+        height: 54px;
+        background: #0ea5c6;
+    }
+
     .canvas-view-button {
         right: 96px;
         bottom: 28px;
