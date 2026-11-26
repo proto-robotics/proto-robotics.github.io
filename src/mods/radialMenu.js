@@ -582,8 +582,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     const close = (options) => {
         openedBy?.classList.remove('is-open')
         for (const Button of Column?.children ?? []) Button.classList.remove('is-open')
+        const from = openedBy
         openedBy = null
-        Menu?.remove()
+        if (Menu?.classList.contains('ring-wheel') && !options?.instant) {
+            ringOut(Menu, from)
+        } else {
+            Menu?.remove()
+        }
         Menu = null
         turnPage = null
         showGridTab = null
@@ -955,7 +960,11 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      * @param {() => void} act
      * @param {boolean} [opens]
      */
-    const wire = (Button, act, opens = false) => {
+    const wire = (Button, plainAct, opens = false) => {
+        const act = () => {
+            popPicked(Button)
+            plainAct()
+        }
         Button.dataset.radial = opens ? 'opens' : 'pick'
         Button.radialAct = act
         Button.addEventListener('click', () => {
@@ -1062,7 +1071,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      */
     const ring = (items, middle, { scale = 1 } = {}) => {
         const opener = openedBy
-        close({ keep: true })
+        close({ keep: true, instant: true })
         openedBy = opener
         opener?.classList.add('is-open')
         const { Wheel, radius, Middle, parts } = ringWheel(items, middle, scale)
@@ -1132,6 +1141,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         wire(Middle, middle.act)
         Menu.append(Wheel)
         Canvas.append(Menu)
+        ringIn(Menu, opener)
         armUnderPointer()
     }
 
@@ -1139,6 +1149,58 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     const ringMiddle = () => {
         const box = Menu?.querySelector('.ring-wheel__hub')?.getBoundingClientRect()
         return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : anchor
+    }
+
+    /** No moving rings for whoever asked for less motion. */
+    const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    /** How far `Ring`'s middle is from the middle of `Button`, in pixels. */
+    const offsetTo = (Ring, Button) => {
+        const box = Button?.isConnected ? Button.getBoundingClientRect() : null
+        if (!box?.width) return { dx: 0, dy: 0 }
+        const at = Ring.getBoundingClientRect()
+        return { dx: box.left + box.width / 2 - at.left, dy: box.top + box.height / 2 - at.top }
+    }
+    /** A ring opening: it springs out of its button, or from its middle. */
+    const ringIn = (Ring, Button) => {
+        if (still()) return
+        const { dx, dy } = offsetTo(Ring, Button)
+        Ring.animate(
+            [
+                { translate: `${dx}px ${dy}px`, scale: 0.15, opacity: 0 },
+                { translate: '0px 0px', scale: 1, opacity: 1 },
+            ],
+            { duration: 280, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' },
+        )
+    }
+    /** A ring closing: it shrinks back into its button, then is gone. */
+    const ringOut = (Ring, Button) => {
+        if (still()) {
+            Ring.remove()
+            return
+        }
+        Ring.style.pointerEvents = 'none'
+        for (const Part of Ring.querySelectorAll('*')) Part.style.pointerEvents = 'none'
+        const { dx, dy } = offsetTo(Ring, Button)
+        // (a pick pops first, then it all goes)
+        const picked = Ring.querySelector('.is-picked')
+        const leave = Ring.animate(
+            [
+                { translate: '0px 0px', scale: 1, opacity: 1 },
+                { translate: '0px 0px', scale: 1, opacity: 1, offset: picked ? 0.4 : 0 },
+                { translate: `${dx}px ${dy}px`, scale: 0.15, opacity: 0 },
+            ],
+            { duration: picked ? 340 : 200, easing: 'ease-in', fill: 'forwards' },
+        )
+        leave.onfinish = () => Ring.remove()
+    }
+    /** A button in a ring picked: it pops (the ring may stay, as for Zoom). */
+    const popPicked = (Button) => {
+        const Item = Button.radialItem ?? Button
+        if (!Item.classList?.contains('ring-wheel__item') || still()) return
+        Item.classList.remove('is-picked')
+        void Item.offsetWidth // (again, if picked again)
+        Item.classList.add('is-picked')
+        Item.addEventListener('animationend', () => Item.classList.remove('is-picked'), { once: true })
     }
 
     const doThen = (act) => () => {
