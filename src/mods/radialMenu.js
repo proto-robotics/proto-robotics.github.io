@@ -2164,10 +2164,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     dragOut(event, Tile.querySelector('svg'), item.block),
                 )
                 Body.append(Tile)
-                // every block at the same size; a long one takes a whole row
-                const svg = Tile.querySelector('svg')
-                fitPicture(svg, 500, 110, 0.68)
-                Tile.classList.toggle('is-wide', Number(svg.getAttribute('width')) > 228)
+                // every block at the same size, its tile just round it
+                fitPicture(Tile.querySelector('svg'), 480, 110, 0.68)
             })
         }
         showGridTab = show

@@ -3080,7 +3080,8 @@
         z-index: 43;
         display: flex;
         flex-direction: column;
-        width: min(560px, calc(100% - 140px));
+        width: fit-content;
+        max-width: min(640px, calc(100% - 140px));
         max-height: calc(100% - 28px);
         border-top: 6px solid var(--colour);
         border-radius: 14px;
@@ -3100,8 +3101,8 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        padding: 10px 10px 6px 14px;
-        font-size: 18px;
+        padding: 6px 6px 4px 12px;
+        font-size: 17px;
     }
 
     .block-grid__head img {
@@ -3132,22 +3133,22 @@
         color: var(--text);
     }
 
+    /* each block in a tile just round it, packed in rows */
     .block-grid__body {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-        grid-auto-flow: row dense;
-        gap: 10px;
-        padding: 6px 12px 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 10px 10px;
         overflow-y: auto;
     }
 
     .block-grid .block-grid__tile {
         display: grid;
-        place-items: center start;
-        min-height: 64px;
-        padding: 10px 12px;
+        place-items: center;
+        padding: 3px 4px;
         border: 2px solid transparent;
-        border-radius: 10px;
+        border-radius: 8px;
         background: color-mix(in srgb, var(--colour) 9%, #fff);
         box-shadow: none;
         cursor: grab;
@@ -3159,10 +3160,6 @@
     .block-grid .block-grid__tile:focus-visible {
         border-color: var(--colour);
         background: color-mix(in srgb, var(--colour) 16%, #fff);
-    }
-
-    .block-grid .block-grid__tile.is-wide {
-        grid-column: 1 / -1;
     }
 
     .block-grid__empty {
