@@ -9,6 +9,8 @@
  *
  * Undo, redo and loading a program stay quiet, as in Blockly: their
  * events are not recorded for undo.
+ *
+ * Each sound (Blockly's own too) plays at one of three pitches, at random.
  */
 
 import * as Blockly from 'blockly'
@@ -17,17 +19,38 @@ import * as Blockly from 'blockly'
 const WAIT = 120
 
 /**
+ * The pitches a sound plays at, one picked at random each time (about a
+ * semitone down, as made, a semitone up), so a run of the same sound does
+ * not drone.
+ */
+const PITCHES = [0.94, 1, 1.06]
+
+/**
  * @param {Blockly.WorkspaceSvg} workspace
  * @returns {() => void} Stops.
  */
 export const startBlockSounds = (workspace) => {
     const audio = workspace.getAudioManager?.()
     if (!audio) return () => {}
+    // a pitch for the sound about to play: Blockly's player makes a fresh
+    // source for each sound, from its own AudioContext, and this sets it
+    const context = audio.context
+    const makeSource = context?.createBufferSource
+    let pitch = 1
+    if (makeSource) {
+        context.createBufferSource = function () {
+            const source = makeSource.call(this)
+            source.playbackRate.value = pitch
+            return source
+        }
+    }
+
     // when each sound last played (Blockly's own plays too)
     const played = {}
     const play = audio.play
     audio.play = function (name, ...rest) {
         played[name] = performance.now()
+        pitch = PITCHES[Math.floor(Math.random() * PITCHES.length)]
         return play.call(this, name, ...rest)
     }
 
@@ -80,6 +103,7 @@ export const startBlockSounds = (workspace) => {
     return () => {
         workspace.removeChangeListener(onChange)
         audio.play = play
+        if (makeSource) context.createBufferSource = makeSource
         for (const timer of Object.values(waiting)) clearTimeout(timer)
     }
 }
