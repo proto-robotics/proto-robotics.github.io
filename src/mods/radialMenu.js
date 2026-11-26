@@ -894,8 +894,15 @@ export const startRadialMenu = (workspace, Canvas) => {
                 })
             }
 
-            const Hub = el('div', 'wheel-hub')
+            // the big wheel's hub is a button: a click anywhere in it closes
+            const Hub = el(big ? 'button' : 'div', big ? 'wheel-hub wheel-hub--close' : 'wheel-hub')
             Hub.style.width = Hub.style.height = `${hub * 2}px`
+            if (big) {
+                Hub.type = 'button'
+                Hub.setAttribute('aria-label', 'Close')
+                Hub.title = 'Close'
+                Hub.addEventListener('click', close)
+            }
             Wheel.append(Hub)
             return { Wheel, Hub, Slots, tileWidth, tileHeight }
         }
@@ -1013,10 +1020,12 @@ export const startRadialMenu = (workspace, Canvas) => {
                 main.Slots.forEach((other) =>
                     other.Wedge.classList.toggle('is-hover', other === slot),
                 )
+                // the category's icon, a little up, and the X under it
                 main.Hub.replaceChildren(
                     slot && !slot.item.block
-                        ? el('span', 'wheel-hub-glyph', lucide(slot.item.icon, hub * 0.8))
-                        : tabIcon(page.tab, hub * 0.95),
+                        ? el('span', 'wheel-hub-glyph', lucide(slot.item.icon, hub * 0.6))
+                        : tabIcon(page.tab, hub * 0.82),
+                    el('span', 'wheel-hub-x', lucide('x', Math.round(hub * 0.36))),
                 )
                 Preview.replaceChildren()
                 Preview.classList.toggle('is-hint', !slot)
