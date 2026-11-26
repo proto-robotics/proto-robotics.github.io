@@ -2115,18 +2115,11 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Menu = el('div', 'block-grid')
         Menu.setAttribute('role', 'dialog')
         Menu.style.left = `${column.right - box.left + 12}px`
-        // the panel, with the category before above it and the one after
-        // below it, each a button with that category's picture
         const Panel = el('div', 'block-grid__panel')
         const Head = el('div', 'block-grid__head')
         const Body = el('div', 'block-grid__body')
         Panel.append(Head, Body)
-        const Before = el('button', 'block-grid__nav')
-        const After = el('button', 'block-grid__nav')
-        Before.type = After.type = 'button'
-        Before.addEventListener('click', () => step(current, -1))
-        After.addEventListener('click', () => step(current, 1))
-        Menu.append(Before, Panel, After)
+        Menu.append(Panel)
         Canvas.append(Menu)
         const Grid = Menu
 
@@ -2158,7 +2151,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             Close.addEventListener('click', () => close())
             Head.append(Close)
             Grid.setAttribute('aria-label', name)
-            showNeighbours(name)
 
             Body.replaceChildren()
             if (!tab) {
@@ -2186,37 +2178,12 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 fitPicture(Tile.querySelector('svg'), 480, 110, 0.68)
             })
         }
-        /** The tab `way` from `from`, round the ends (null with one). */
+        /** The tab `way` from `from`, round the ends (null with one): the arrow keys. */
         const neighbour = (from, way) => {
             const at = tabs.findIndex((each) => each.name === from)
             if (at >= 0 && tabs.length < 2) return null
             const next = at < 0 ? (way > 0 ? 0 : tabs.length - 1) : (at + way + tabs.length) % tabs.length
             return tabs[next] ?? null
-        }
-        /** The buttons above and below show where they go. */
-        const showNeighbours = (from) => {
-            for (const [Nav, way] of [
-                [Before, -1],
-                [After, 1],
-            ]) {
-                const to = neighbour(from, way)
-                Nav.hidden = !to
-                if (!to) continue
-                Nav.style.setProperty('--colour', to.colour)
-                Nav.setAttribute('aria-label', `${way < 0 ? 'Before' : 'After'}: ${to.name}`)
-                Nav.replaceChildren(el('span', 'block-grid__nav-arrow', lucide(way < 0 ? 'up' : 'down', 18)))
-                const image = categoryLooks[to.name]?.icon
-                if (image) {
-                    const Image = el('img')
-                    Image.src = image
-                    Image.alt = ''
-                    Nav.append(Image)
-                } else {
-                    Nav.append(el('span', 'canvas-category__glyph', lucide(to.icon ?? 'clipboard', 14)))
-                }
-                Nav.append(el('span'))
-                Nav.lastChild.textContent = to.name
-            }
         }
         const step = (from, way) => {
             const to = neighbour(from, way)

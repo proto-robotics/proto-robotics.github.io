@@ -3086,7 +3086,7 @@
     }
 
     /* a category's blocks in a grid, right of the column */
-    /* the panel, with the category before above it and after below */
+    /* the block panel, right of the column */
     .block-grid {
         position: absolute;
         top: 14px;
@@ -3110,46 +3110,6 @@
         border-radius: 14px;
         background: rgba(255, 255, 255, 0.97);
         box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 10px 26px rgba(33, 36, 44, 0.2);
-    }
-
-    /* as wide as the panel, so it is easy to hit */
-    .block-grid .block-grid__nav {
-        flex: none;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        align-self: stretch;
-        height: 38px;
-        padding: 0 14px;
-        border: 2px solid #fff;
-        border-radius: 999px;
-        background: color-mix(in srgb, var(--colour) 14%, #fff);
-        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.15), 0 4px 10px rgba(33, 36, 44, 0.12);
-        color: var(--text);
-        font-size: 13px;
-        font-weight: 700;
-        cursor: pointer;
-    }
-
-    .block-grid .block-grid__nav[hidden] {
-        display: none;
-    }
-
-    .block-grid .block-grid__nav:hover {
-        background: color-mix(in srgb, var(--colour) 26%, #fff);
-    }
-
-    .block-grid__nav img,
-    .block-grid__nav .canvas-category__glyph {
-        width: 22px;
-        height: 22px;
-    }
-
-    .block-grid__nav-arrow {
-        display: grid;
-        place-items: center;
-        color: color-mix(in srgb, var(--colour) 80%, #000);
     }
 
     @keyframes block-grid-in {
