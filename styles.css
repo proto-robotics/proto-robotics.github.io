@@ -3385,70 +3385,12 @@
         scale: 1.08;
     }
 
-    /* a block's warning sign: the Issues drawer at its issues, a pointer
-       to them that fades, and the rows flash */
-    .issue-pointer {
-        position: fixed;
-        z-index: 2000;
-        translate: -100% -50%;
-        padding: 6px 12px;
-        border-radius: 999px;
-        background: #2b2f38;
-        color: #fff;
-        font-size: 13px;
-        font-weight: 800;
-        white-space: nowrap;
-        pointer-events: none;
-        box-shadow: 0 4px 12px rgba(33, 36, 44, 0.3);
-        animation: issue-pointer 2600ms ease-in forwards;
-    }
-
-    .issue-pointer::after {
-        content: '';
-        position: absolute;
-        top: 50%;
-        right: -8px;
-        translate: 0 -50%;
-        border: 8px solid transparent;
-        border-right: none;
-        border-left-color: #2b2f38;
-    }
-
-    @keyframes issue-pointer {
-        0% {
-            opacity: 0;
-            transform: translateX(-12px);
-        }
-        12% {
-            opacity: 1;
-            transform: translateX(0);
-        }
-        20% {
-            transform: translateX(-6px);
-        }
-        28% {
-            transform: translateX(0);
-        }
-        75% {
-            opacity: 1;
-        }
-        100% {
-            opacity: 0;
-        }
-    }
-
-    .verify-issue--flash {
-        animation: issue-flash 1200ms ease-out 2;
-    }
-
-    @keyframes issue-flash {
-        0%,
-        100% {
-            box-shadow: 0 0 0 0 rgba(242, 115, 123, 0);
-        }
-        40% {
-            box-shadow: 0 0 0 4px rgba(242, 115, 123, 0.55);
-        }
+    /* the issues of the block whose warning sign was pressed: first in
+       the list, and marked until another is pressed */
+    .verify-issue.verify-issue--focused {
+        outline: 3px solid #f2737b;
+        outline-offset: -1px;
+        font-weight: 700;
     }
 
     /* Add Block by a number being typed: a block in its slot instead */

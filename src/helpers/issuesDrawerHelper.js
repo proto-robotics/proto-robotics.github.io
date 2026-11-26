@@ -106,12 +106,15 @@ export const createIssuesDrawer = () => {
             : tag('div', { class: className }, text)
         if (issue.blockId) {
             Item.dataset.blockId = issue.blockId
+            Item.classList.toggle('verify-issue--focused', issue.blockId === focused)
         }
         return Item
     }
 
     /** The issues last shown, so one block's can be brought to the top. */
     let shown = []
+    /** The block whose issues stay first and marked (its warning was pressed). */
+    let focused = null
 
     /**
      * Opens the drawer with one block's issues first in the list.
@@ -119,11 +122,12 @@ export const createIssuesDrawer = () => {
      * @returns {HTMLElement[]} Their rows, or none when it has none.
      */
     const reveal = (blockId) => {
+        focused = blockId
         const own = shown.filter((issue) => issue.blockId === blockId)
         if (!own.length) {
             return []
         }
-        show([...own, ...shown.filter((issue) => issue.blockId !== blockId)])
+        show(shown)
         openDrawer(drawer)
         return [...List.querySelectorAll('[data-block-id]')].filter(
             (Item) => Item.dataset.blockId === blockId,
@@ -131,6 +135,13 @@ export const createIssuesDrawer = () => {
     }
 
     const show = (issues = []) => {
+        // the marked block's issues first, each time the list is redrawn
+        if (focused) {
+            issues = [
+                ...issues.filter((issue) => issue.blockId === focused),
+                ...issues.filter((issue) => issue.blockId !== focused),
+            ]
+        }
         shown = issues
         List.replaceChildren(...issues.slice(0, SHOWN).map(item))
         if (issues.length > SHOWN) {

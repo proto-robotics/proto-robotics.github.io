@@ -2116,9 +2116,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             if (!Blockly.WidgetDiv.isVisible()) dropFieldAdd()
         }, 150)
     }
-    // A block's warning sign opens the Issues drawer at that block's
-    // issues, with a pointer to them that fades, in place of Blockly's
-    // yellow bubble.
+    // A block's warning sign opens the Issues drawer with that block's
+    // issues first and marked, in place of Blockly's yellow bubble.
     const onWarningDown = (event) => {
         if (!isOn() || event.button !== 0) return
         const sign = event.target.closest?.('.blocklyWarningIcon')
@@ -2128,25 +2127,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const block = workspace.getBlockById(sign.closest('[data-id]')?.dataset.id)
         if (!block) return
         close()
-        const rows = hooks.revealIssues?.(block.id) ?? []
-        if (!rows.length) return
-        // after the drawer has slid open
-        setTimeout(() => pointAt(rows), 380)
-    }
-    const pointAt = (rows) => {
-        document.querySelectorAll('.issue-pointer').forEach((old) => old.remove())
-        for (const Row of rows) {
-            Row.classList.remove('verify-issue--flash')
-            void Row.offsetWidth // (restart the flash)
-            Row.classList.add('verify-issue--flash')
-        }
-        const first = rows[0].getBoundingClientRect()
-        const Pointer = el('div', 'issue-pointer')
-        Pointer.textContent = 'This block'
-        Pointer.style.left = `${first.left - 10}px`
-        Pointer.style.top = `${first.top + Math.min(first.height, 40) / 2}px`
-        Pointer.addEventListener('animationend', () => Pointer.remove())
-        document.body.append(Pointer)
+        // the drawer marks them, and keeps them first, until another is pressed
+        hooks.revealIssues?.(block.id)
     }
     document.addEventListener('pointerdown', onWarningDown, true)
     document.addEventListener('pointerdown', onFieldDown, true)
