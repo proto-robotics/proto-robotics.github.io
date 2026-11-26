@@ -2550,6 +2550,23 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'contextmenu']) {
         Canvas.addEventListener(type, noRightClick, true)
     }
+    // A long press on a touch screen opens Blockly's menu with no
+    // right-click to stop: its menus (the canvas's, a block's, a note's)
+    // do not open on this canvas while the menu is on.
+    const menuOwners = [
+        Blockly.WorkspaceSvg.prototype,
+        Blockly.BlockSvg.prototype,
+        Blockly.comments?.RenderedWorkspaceComment?.prototype,
+    ].filter(Boolean)
+    const ownMenus = menuOwners.map((owner) => owner.showContextMenu)
+    menuOwners.forEach((owner, index) => {
+        const showMenu = ownMenus[index]
+        owner.showContextMenu = function (event) {
+            const on = this === workspace || this.workspace === workspace
+            if (on && isOn()) return
+            return showMenu.call(this, event)
+        }
+    })
     document.addEventListener('pointerup', onNoteUp, true)
 
     // a click on a block: what can be done to it
@@ -3176,6 +3193,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         for (const type of ['pointerdown', 'pointerup', 'mousedown', 'contextmenu']) {
             Canvas.removeEventListener(type, noRightClick, true)
         }
+        menuOwners.forEach((owner, index) => (owner.showContextMenu = ownMenus[index]))
         document.removeEventListener('pointerup', onNoteUp, true)
         Column.remove()
         window.removeEventListener('resize', fitColumn)
