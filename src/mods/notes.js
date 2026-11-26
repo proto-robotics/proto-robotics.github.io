@@ -177,6 +177,39 @@ export const addNote = (workspace) => {
     return note
 }
 
+/** Each started workspace's redraw, for a link made in code (addNoteBy). */
+const refreshers = new WeakMap()
+
+/**
+ * Adds a note beside a block, linked to it: on the block's right, level
+ * with its middle, with the snap point on the note's edge nearest the
+ * block (its left side, halfway down) joined to the block.
+ * @param {Blockly.WorkspaceSvg} workspace
+ * @param {Blockly.BlockSvg} block
+ * @returns {Blockly.comments.RenderedWorkspaceComment} The note.
+ */
+export const addNoteBy = (workspace, block) => {
+    const note = addNote(workspace)
+    const by = blockRect(block)
+    const { height } = note.getSize()
+    note.moveTo(new Coordinate(by.x + by.w + 40, by.y + by.h / 2 - height / 2))
+    const rect = noteRect(note)
+    const middle = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+    const snap = nearestSnap(rect, nearestOnEdge(by, middle))
+    linksOf(workspace).set(note.id, { block: block.id, side: snap.side, t: snap.t })
+    refreshers.get(workspace)?.()
+    return note
+}
+
+/** Whether a note points at a block. */
+export const noteLinked = (workspace, note) => linksOf(workspace).has(note.id)
+
+/** Takes a note's link off; the note stays where it is. */
+export const unlinkNote = (workspace, note) => {
+    linksOf(workspace).delete(note.id)
+    refreshers.get(workspace)?.()
+}
+
 /**
  * Starts the notes' links on an editable workspace: the lines, the edge
  * handle, and linking by dragging it.
@@ -394,8 +427,13 @@ export const startNotes = (workspace, onChange) => {
     }
     workspace.addChangeListener(onEvent)
     draw()
+    refreshers.set(workspace, () => {
+        draw()
+        onChange()
+    })
 
     return () => {
+        refreshers.delete(workspace)
         cancelAnimationFrame(frame)
         parent.removeEventListener('pointermove', showHandle)
         parent.removeEventListener('pointerdown', onDown, true)
