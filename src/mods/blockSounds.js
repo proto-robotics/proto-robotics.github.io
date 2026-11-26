@@ -11,11 +11,6 @@
  * events are not recorded for undo.
  *
  * Each sound (Blockly's own too) plays at one of three pitches, at random.
- *
- * The page's sound starts asleep (a browser lets it play only after a
- * press), and Blockly wakes it only for its first sound, which then waits
- * for the sound device to start: the first press or key anywhere wakes it
- * instead, with a silent blip, so the first block's sound is on time.
  */
 
 import * as Blockly from 'blockly'
@@ -49,26 +44,6 @@ export const startBlockSounds = (workspace) => {
             return source
         }
     }
-
-    // wake the sound at the first press, before any block is put down
-    const WAKE_ON = ['pointerdown', 'keydown', 'touchstart']
-    const wake = () => {
-        if (!context || context.state === 'running' || context.state === 'closed') {
-            WAKE_ON.forEach((type) => document.removeEventListener(type, wake, true))
-            return
-        }
-        context
-            .resume()
-            .then(() => {
-                // a moment of silence starts the sound device itself
-                const blip = makeSource.call(context)
-                blip.buffer = context.createBuffer(1, 1, context.sampleRate)
-                blip.connect(context.destination)
-                blip.start()
-            })
-            .catch(() => {})
-    }
-    WAKE_ON.forEach((type) => document.addEventListener(type, wake, true))
 
     // when each sound last played (Blockly's own plays too)
     const played = {}
@@ -129,7 +104,6 @@ export const startBlockSounds = (workspace) => {
         workspace.removeChangeListener(onChange)
         audio.play = play
         if (makeSource) context.createBufferSource = makeSource
-        WAKE_ON.forEach((type) => document.removeEventListener(type, wake, true))
         for (const timer of Object.values(waiting)) clearTimeout(timer)
     }
 }
