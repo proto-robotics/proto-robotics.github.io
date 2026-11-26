@@ -122,28 +122,24 @@ const crosses = (a, b, rect) => {
 }
 
 /**
- * The shortest way from a to b that does not pass through the rectangles:
- * straight where it can, otherwise from corner to corner of the ones in
- * the way (a search over the corners that can see each other). Only the
- * rectangles near a and b count, so it stays quick while things move.
- * @returns {{x: number, y: number}[]} The turning points, a and b not included.
+ * The shortest way from any of `starts` to any of `ends` that does not go
+ * through the rectangles: straight where it can, otherwise from corner to
+ * corner of the ones in the way (a search over the corners that can see
+ * each other, from all the starts at once). Only the rectangles near
+ * count, so it stays quick while things move.
+ * @returns {{from: object, to: object, turns: object[]} | null} The way
+ *     found (its start, end and the turning points between), or null.
  */
-const routeAround = (a, b, rectangles) => {
-    // a segment may touch a rectangle's edge, not go into it
-    const inside = (rect) => ({ x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 })
-    const reach = 260
-    const near = rectangles.filter(
-        (rect) =>
-            rect.x < Math.max(a.x, b.x) + reach &&
-            rect.x + rect.w > Math.min(a.x, b.x) - reach &&
-            rect.y < Math.max(a.y, b.y) + reach &&
-            rect.y + rect.h > Math.min(a.y, b.y) - reach,
-    )
-    const solid = near.map(inside)
+const shortestWay = (starts, ends, rectangles) => {
+    // a segment may run along a rectangle's edge, not go into it
+    const solid = rectangles.map((rect) => ({
+        x: rect.x + 1,
+        y: rect.y + 1,
+        w: rect.w - 2,
+        h: rect.h - 2,
+    }))
     const clear = (p, q) => !solid.some((rect) => crosses(p, q, rect))
-    if (clear(a, b)) return []
-    // the corners, but not ones inside another rectangle
-    const corners = near
+    const corners = rectangles
         .flatMap((rect) => [
             { x: rect.x, y: rect.y },
             { x: rect.x + rect.w, y: rect.y },
@@ -151,21 +147,25 @@ const routeAround = (a, b, rectangles) => {
             { x: rect.x + rect.w, y: rect.y + rect.h },
         ])
         .filter((corner) => !solid.some((rect) => contains(rect, corner)))
-    const nodes = [a, ...corners, b]
-    const end = nodes.length - 1
-    // Dijkstra from a to b over the corners that can see each other
-    const cost = nodes.map(() => Infinity)
+    const nodes = [...starts, ...corners, ...ends]
+    const firstEnd = starts.length + corners.length
+    const cost = nodes.map((_, i) => (i < starts.length ? 0 : Infinity))
     const back = nodes.map(() => -1)
     const done = nodes.map(() => false)
-    cost[0] = 0
     for (;;) {
         let at = -1
         for (let i = 0; i < nodes.length; i++) {
             if (!done[i] && cost[i] < Infinity && (at < 0 || cost[i] < cost[at])) at = i
         }
-        if (at < 0 || at === end) break
+        if (at < 0) return null
+        if (at >= firstEnd) {
+            const path = [nodes[at]]
+            for (let i = back[at]; i >= 0; i = back[i]) path.unshift(nodes[i])
+            return { from: path[0], to: path[path.length - 1], turns: path.slice(1, -1) }
+        }
         done[at] = true
-        for (let next = 0; next < nodes.length; next++) {
+        // (no start goes on through another start)
+        for (let next = starts.length; next < nodes.length; next++) {
             if (done[next] || next === at) continue
             const through = cost[at] + distance(nodes[at], nodes[next])
             if (through < cost[next] && clear(nodes[at], nodes[next])) {
@@ -174,10 +174,6 @@ const routeAround = (a, b, rectangles) => {
             }
         }
     }
-    if (back[end] < 0) return []
-    const turns = []
-    for (let i = back[end]; i > 0; i = back[i]) turns.unshift(nodes[i])
-    return turns
 }
 
 /** A smooth curve through points (Catmull-Rom, as cubic Beziers), as a path. */
@@ -419,34 +415,48 @@ export const startNotes = (workspace, onChange) => {
                 dropped = true
                 continue
             }
-            // the snap point on the note nearest the block, each time it is
-            // drawn, so the line goes from whichever side is closer as the
-            // note or the block moves (and is saved from there)
+            // The shortest clear way from any snap point on the note to any
+            // point round the block that is not against another block: so
+            // the line leaves from the side that is really nearer, and
+            // goes round blocks (and the note) in its way. It keeps (and
+            // saves) the snap point it leaves from.
             const rect = noteRect(note)
             const by = blockRect(block)
-            const middle = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
-            const snap = nearestSnap(rect, nearestOnEdge(by, middle))
-            if (snap.side !== link.side || snap.t !== link.t) {
-                links.set(id, { ...link, side: snap.side, t: snap.t })
-            }
-            const from = { x: snap.x, y: snap.y }
-            // round the other blocks in the way (each block's own outline,
-            // with room kept), then to the linked block's nearest edge
-            const obstacles = workspace
+            const near = (r) =>
+                r.x < Math.max(rect.x + rect.w, by.x + by.w) + 300 &&
+                r.x + r.w > Math.min(rect.x, by.x) - 300 &&
+                r.y < Math.max(rect.y + rect.h, by.y + by.h) + 300 &&
+                r.y + r.h > Math.min(rect.y, by.y) - 300
+            const others = workspace
                 .getAllBlocks(false)
-                .filter((other) => other !== block && !other.isShadow() && !other.isInsertionMarker())
+                .filter(
+                    (other) =>
+                        other !== block && !other.isShadow() && !other.isInsertionMarker(),
+                )
                 .map(blockRect)
+                .filter(near)
                 .map((r) => ({
                     x: r.x - LINK_CLEARANCE,
                     y: r.y - LINK_CLEARANCE,
                     w: r.w + LINK_CLEARANCE * 2,
                     h: r.h + LINK_CLEARANCE * 2,
                 }))
-            let to = nearestOnEdge(by, from)
-            const turns = routeAround(from, to, obstacles)
-            if (turns.length) {
-                to = nearestOnEdge(by, turns[turns.length - 1])
+            const starts = SIDES.flatMap((side) =>
+                SNAP_FRACTIONS.map((t) => ({ side, t, ...pointOn(rect, side, t) })),
+            )
+            const ends = SIDES.flatMap((side) =>
+                [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => pointOn(by, side, t)),
+            ).filter((point) => !others.some((r) => contains({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 }, point)))
+            const way =
+                (ends.length && shortestWay(starts, ends, [...others, rect, by])) || null
+            const fallback = nearestSnap(rect, nearestOnEdge(by, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }))
+            const snap = way?.from ?? fallback
+            if (snap.side !== link.side || snap.t !== link.t) {
+                links.set(id, { ...link, side: snap.side, t: snap.t })
             }
+            const from = { x: snap.x, y: snap.y }
+            const turns = way?.turns ?? []
+            const to = way?.to ?? nearestOnEdge(by, from)
             svg(
                 'path',
                 {
