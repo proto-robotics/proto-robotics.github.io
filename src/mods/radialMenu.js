@@ -2347,11 +2347,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             }
             Head.append(el('b'))
             Head.lastChild.textContent = name
-            const Close = el('button', 'block-grid__close', lucide('x', 20))
-            Close.type = 'button'
-            Close.setAttribute('aria-label', 'Close')
-            Close.addEventListener('click', () => close())
-            Head.append(Close)
+            // (no close button: a click off the panel, Escape or its
+            // category again closes it)
             Grid.setAttribute('aria-label', name)
 
             Body.replaceChildren()

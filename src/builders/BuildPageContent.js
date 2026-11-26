@@ -168,8 +168,9 @@ export default (
     })
     BrainButton.classList.add('keep-simplified')
 
-    // With the simplified menu on, Export, Import and Switch Editor go
-    // behind one File button that opens a ring (radialMenu.js).
+    // With the simplified menu on, Export and Import go behind one File
+    // button that opens a ring (radialMenu.js). Python is reached from the
+    // Code drawer's Open in Line Editor.
     const FileButton = button(
         { type: 'button', class: 'file-button keep-simplified' },
         'File',
@@ -186,12 +187,6 @@ export default (
                     label: 'Open',
                     colour: '#4C7FD9',
                     act: importProject,
-                },
-                {
-                    icon: 'code',
-                    label: currentMode === blockMode ? 'Python' : 'Blocks',
-                    colour: '#8B5CF6',
-                    act: () => switchEditor(),
                 },
             ]),
         ),
