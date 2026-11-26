@@ -1151,8 +1151,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : anchor
     }
 
-    /** No moving rings for whoever asked for less motion. */
-    const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     /** How far `Ring`'s middle is from the middle of `Button`, in pixels. */
     const offsetTo = (Ring, Button) => {
         const box = Button?.isConnected ? Button.getBoundingClientRect() : null
@@ -1162,7 +1160,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     /** A ring opening: it springs out of its button, or from its middle. */
     const ringIn = (Ring, Button) => {
-        if (still()) return
         const { dx, dy } = offsetTo(Ring, Button)
         Ring.animate(
             [
@@ -1174,10 +1171,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     /** A ring closing: it shrinks back into its button, then is gone. */
     const ringOut = (Ring, Button) => {
-        if (still()) {
-            Ring.remove()
-            return
-        }
         Ring.style.pointerEvents = 'none'
         for (const Part of Ring.querySelectorAll('*')) Part.style.pointerEvents = 'none'
         const { dx, dy } = offsetTo(Ring, Button)
@@ -1196,7 +1189,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     /** A button in a ring picked: it pops (the ring may stay, as for Zoom). */
     const popPicked = (Button) => {
         const Item = Button.radialItem ?? Button
-        if (!Item.classList?.contains('ring-wheel__item') || still()) return
+        if (!Item.classList?.contains('ring-wheel__item')) return
         Item.classList.remove('is-picked')
         void Item.offsetWidth // (again, if picked again)
         Item.classList.add('is-picked')

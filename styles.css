@@ -4196,9 +4196,9 @@
         }
     }
 
+    /* (the rings move anyway: short, and they show where a menu came
+       from and went, as the block panel's changes do) */
     @media (prefers-reduced-motion: reduce) {
-        .ring-wheel .wheel,
-        .ring-wheel__item,
         .wheel-menu,
         .wheel,
         .wheel-tile {
