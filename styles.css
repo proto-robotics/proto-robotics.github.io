@@ -3102,13 +3102,16 @@
         box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 10px 26px rgba(33, 36, 44, 0.2);
     }
 
+    /* as wide as the panel, so it is easy to hit */
     .block-grid .block-grid__nav {
         flex: none;
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 6px;
-        height: 34px;
-        padding: 0 14px 0 6px;
+        align-self: stretch;
+        height: 38px;
+        padding: 0 14px;
         border: 2px solid #fff;
         border-radius: 999px;
         background: color-mix(in srgb, var(--colour) 14%, #fff);
