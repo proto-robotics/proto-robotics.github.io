@@ -3526,6 +3526,79 @@
         transition: border-color 100ms ease, background 100ms ease;
     }
 
+    /* the number pad for a block's number on a touch screen
+       (mods/numberPad.js): white keys with the pills' hard edge, under the
+       field; above Blockly's editor box (its layer is at 99999) */
+    .number-pad {
+        position: fixed;
+        z-index: 100000;
+        display: grid;
+        grid-template-columns: repeat(4, 56px);
+        gap: 7px;
+        padding: 9px;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 0 0 1.5px var(--gray-brand), var(--edge), 0 10px 26px rgba(33, 36, 44, 0.18);
+        touch-action: manipulation;
+        user-select: none;
+        animation: wheel-fade 120ms ease-out;
+    }
+
+    .number-pad .number-pad__key {
+        height: 50px;
+        min-height: 0;
+        padding: 0;
+        border: none;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--gray-brand) 22%, #fff);
+        box-shadow: 0 3px 0 var(--gray-brand);
+        color: var(--text);
+        font-size: 22px;
+        font-weight: 700;
+        transition: none;
+    }
+
+    .number-pad .number-pad__key::before {
+        content: none;
+    }
+
+    .number-pad .number-pad__key:hover {
+        transform: none;
+    }
+
+    .number-pad .number-pad__key:active {
+        transform: translateY(2px);
+        box-shadow: 0 1px 0 var(--gray-brand);
+    }
+
+    .number-pad .number-pad__sign {
+        font-size: 28px;
+    }
+
+    .number-pad .number-pad__zero {
+        grid-column: span 2;
+    }
+
+    .number-pad .number-pad__done {
+        grid-column: span 2;
+        background: #34b27d;
+        box-shadow: 0 3px 0 #1f7d55;
+        color: #fff;
+        font-size: 18px;
+    }
+
+    .number-pad .number-pad__own {
+        grid-column: 1 / -1;
+        height: 44px;
+        background: none;
+        box-shadow: none;
+    }
+
+    .number-pad .number-pad__own:active {
+        transform: translateY(1px);
+        box-shadow: none;
+    }
+
     /* a clipboard stack's x, in its tile's top right corner */
     .block-grid .block-grid__tile {
         position: relative;

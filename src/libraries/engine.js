@@ -39,6 +39,7 @@ import { openCheatSheetDrawerEvent } from '../helpers/cheatSheetDrawerHelper'
 import { filterToolbox } from '../helpers/editorParamsHelper'
 import { deviceKinds, deviceRenames } from '../helpers/devicesHelper'
 import { numberShadows, field, numberOut, block } from './kit'
+import { closeNumberPad, openNumberPad, usesNumberPad } from '../mods/numberPad'
 
 /**
  * @typedef {object} DeviceKind
@@ -65,19 +66,29 @@ import { numberShadows, field, numberOut, block } from './kit'
  * @property {object[]} categories
  */
 
-// A number field's editor asks a tablet for its number keyboard (Blockly's
-// is a plain text box): digits, the point and the minus, or digits alone
-// for a whole number that cannot go below 0.
+// A number field's editor: on a touch screen, our own number pad, with a
+// minus (mods/numberPad.js), in place of the tablet's keyboard; with a
+// keyboard, the box still asks for numbers (a phone's or a 2-in-1's).
 if (!FieldNumber.prototype.widgetCreate_.wantsNumberPad) {
     const createEditor = FieldNumber.prototype.widgetCreate_
     FieldNumber.prototype.widgetCreate_ = function (...args) {
         const input = createEditor.apply(this, args)
-        const wholeAndUp = this.getPrecision?.() >= 1 && Number.isInteger(this.getPrecision()) && this.getMin?.() >= 0
-        input?.setAttribute?.('inputmode', wholeAndUp ? 'numeric' : 'decimal')
+        if (usesNumberPad()) {
+            input?.setAttribute?.('inputmode', 'none')
+            // (once Blockly has put the editor in its place)
+            requestAnimationFrame(() => input?.isConnected && openNumberPad(this, input))
+        } else {
+            input?.setAttribute?.('inputmode', 'decimal')
+        }
         input?.setAttribute?.('enterkeyhint', 'done')
         return input
     }
     FieldNumber.prototype.widgetCreate_.wantsNumberPad = true
+    const disposeEditor = FieldNumber.prototype.widgetDispose_
+    FieldNumber.prototype.widgetDispose_ = function (...args) {
+        closeNumberPad()
+        return disposeEditor.apply(this, args)
+    }
 }
 
 // ---- the registry: every library spliced on this page -----------------------

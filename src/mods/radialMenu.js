@@ -38,6 +38,7 @@ import { toggleBlockDisabled } from './clickModes'
 import { dragLocks } from './mods'
 import { addNote, addNoteBy, noteLinked, unlinkNote } from './notes'
 import { insideLoop } from './stepBlocks'
+import { setNumberPadKey, usesNumberPad } from './numberPad'
 import { cornerMosaicsIn } from '../helpers/mosaicHelper'
 
 // ---- icons (Lucide, ISC licence: lucide.dev) --------------------------------
@@ -2530,11 +2531,30 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const pressed = pressedField
         pressedField = null
         if (!pressed) return
+        // (on a touch screen, Add Block is a key on the number pad)
+        if (usesNumberPad()) return
         // (the editor opens just after the press ends)
         setTimeout(() => {
             if (Blockly.WidgetDiv.isVisible()) showFieldAdd(pressed)
         }, 60)
     }
+    // the number pad's own key, across its top: Add Block in that slot
+    setNumberPadKey((field) => {
+        if (!isOn()) return null
+        const block = field.getSourceBlock?.()
+        const connection = block?.isShadow() && block.outputConnection?.targetConnection
+        if (!connection) return null
+        const Picture = placeholderPicture()
+        return {
+            label: 'Add Block',
+            picture: Picture,
+            shown: () => fitPicture(Picture.querySelector('svg'), Infinity, Infinity, 1),
+            act: () => {
+                Blockly.WidgetDiv.hide()
+                slotMenu({ block: connection.getSourceBlock(), side: 'input', connection })
+            },
+        }
+    })
     const showFieldAdd = ({ field, connection }) => {
         dropFieldAdd()
         const box = Canvas.getBoundingClientRect()
@@ -3290,6 +3310,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerdown', onWarningDown, true)
         document.removeEventListener('pointerup', onFieldUp, true)
         dropFieldAdd()
+        setNumberPadKey(null)
         for (const type of ['pointerdown', 'pointerup', 'mousedown', 'contextmenu']) {
             Canvas.removeEventListener(type, noRightClick, true)
         }
