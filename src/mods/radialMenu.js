@@ -2425,10 +2425,55 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const Clip = columnButton('Clipboard', CLIPBOARD_COLOUR, el('span', 'canvas-category__glyph', lucide('clipboard', 20)), () =>
             openGrid('Clipboard', Clip),
         )
-        // a note on its own, in the middle of the canvas on screen
-        columnButton('Note', NOTE_COLOUR, el('span', 'canvas-category__glyph', lucide('note', 20)), () => {
+        // a note on its own: a click puts it in the middle of the canvas on
+        // screen, a drag takes it out to where it is let go
+        const NoteButton = columnButton('Note', NOTE_COLOUR, el('span', 'canvas-category__glyph', lucide('note', 20)), () => {
+            if (NoteButton.draggedOut) {
+                NoteButton.draggedOut = false
+                return
+            }
             close()
             addNote(workspace).select?.()
+        })
+        NoteButton.addEventListener('pointerdown', (down) => {
+            if (down.button !== 0 || NoteButton.classList.contains('is-off')) return
+            down.preventDefault()
+            NoteButton.draggedOut = false
+            const onMove = (move) => {
+                if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 6) return
+                stop()
+                close()
+                NoteButton.draggedOut = true
+                // the note, held by its top bar where the pointer is
+                const note = addNote(workspace)
+                const at = Blockly.utils.svgMath.screenToWsCoordinates(
+                    workspace,
+                    new Blockly.utils.Coordinate(move.clientX, move.clientY),
+                )
+                note.moveTo(new Blockly.utils.Coordinate(at.x - 40, at.y - 10))
+                const bar = note.getSvgRoot().querySelector('.blocklyCommentTopbarBackground')
+                // a press on it, where the pointer is, starts Blockly's own drag
+                bar?.dispatchEvent(
+                    new PointerEvent('pointerdown', {
+                        bubbles: true,
+                        cancelable: true,
+                        composed: true,
+                        clientX: move.clientX,
+                        clientY: move.clientY,
+                        button: 0,
+                        buttons: 1,
+                        pointerId: move.pointerId,
+                        pointerType: move.pointerType,
+                        isPrimary: true,
+                    }),
+                )
+            }
+            const stop = () => {
+                document.removeEventListener('pointermove', onMove, true)
+                document.removeEventListener('pointerup', stop, true)
+            }
+            document.addEventListener('pointermove', onMove, true)
+            document.addEventListener('pointerup', stop, true)
         })
     }
     // (the block list is there once the toolbox has drawn it)
@@ -2485,6 +2530,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     const onSwipeDown = (event) => {
         if (event.button !== 0) return
+        // (a press on Note drags a note out, not a swipe)
+        if (event.target.closest?.('[data-tab="Note"]')) return
         // (no dragging the icon picture off, which would end the swipe)
         event.preventDefault()
         swiped = false
