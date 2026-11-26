@@ -589,6 +589,21 @@ export const startLineSimplified = (view, Editor, hooks = {}) => {
     listen(view.contentDOM, 'touchstart', (event) => {
         if (tapValue) event.preventDefault()
     }, { capture: true, passive: false })
+    // a plain tap in the code: the cursor where the finger was (Android
+    // puts it at the start of the program for a tap right of a line's end)
+    let plainTap = null
+    listen(view.contentDOM, 'pointerdown', (event) => {
+        plainTap = isOn() && usesNumberPad() && !tapValue && event.button === 0 ? { x: event.clientX, y: event.clientY } : null
+    })
+    listen(view.contentDOM, 'pointerup', (event) => {
+        const tap = plainTap
+        plainTap = null
+        if (!tap || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 8) return
+        const pos = view.posAtCoords(tap, false)
+        if (pos == null) return
+        // (after the browser's own placing)
+        setTimeout(() => view.dispatch({ selection: { anchor: pos }, userEvent: 'select.pointer' }), 30)
+    })
     listen(view.contentDOM, 'pointerup', (event) => {
         const tap = tapValue
         tapValue = null
