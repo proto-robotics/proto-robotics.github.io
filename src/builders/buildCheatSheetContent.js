@@ -5,7 +5,7 @@
 
 import { hr, on, tag } from 'ellipsi'
 
-import { blockSet } from '../libraries/engine'
+import { blockSet, categoryLooks } from '../libraries/engine'
 import { deviceKinds } from '../helpers/devicesHelper'
 import { copyWorkspaceStateToClipboard } from '../helpers/blockClipboardHelper'
 import { animateScrollTo } from '../helpers/scrollHelper'
@@ -582,7 +582,10 @@ function buildSectionTabs(content) {
                     'data-section-index': String(index),
                     style: `--cheatsheet-section-color: ${section.color}`,
                 },
-                section.name,
+                ...(categoryLooks[section.name]?.icon
+                    ? [tag('img', { src: categoryLooks[section.name].icon, alt: '', draggable: 'false' })]
+                    : []),
+                tag('span', section.name),
                 on('click', () => scrollToCheatSheetSection(content, index)),
             ),
         ),
@@ -598,6 +601,9 @@ function buildSectionTabs(content) {
  * @param {(content: HTMLElement) => void} [options.onRendered] Render callback.
  * @param {boolean} [options.showPrint=true] Shows the print control.
  * @param {boolean} [options.showOpenFullCheatSheet=false] Shows the full-page link.
+ * @param {boolean} [options.tabsAside=false] Puts the section tabs in a
+ *     column of their own, beside the controls and sections (the drawer),
+ *     in place of a row in the controls.
  * @returns {HTMLElement} The cheatsheet content root.
  */
 export function buildCheatSheetContent({
@@ -607,6 +613,7 @@ export function buildCheatSheetContent({
     onRendered = () => {},
     showPrint = true,
     showOpenFullCheatSheet = false,
+    tabsAside = false,
 } = {}) {
     const contentRoot = tag('cheatsheet-content')
     let displayMode = mode
@@ -657,7 +664,7 @@ export function buildCheatSheetContent({
 
         if (showControls) {
             const sectionTabs = buildSectionTabs(contentRoot)
-            const controlOptions = { sectionTabs }
+            const controlOptions = tabsAside ? {} : { sectionTabs }
 
             if (showPrint) {
                 controlOptions.onPrint = () => printCheatSheet(displayMode)
@@ -668,7 +675,9 @@ export function buildCheatSheetContent({
                 }
             }
 
+            contentRoot.dataset.tabsAside = String(tabsAside)
             contentRoot.replaceChildren(
+                ...(tabsAside ? [sectionTabs] : []),
                 buildCheatSheetControls(
                     displayMode,
                     (newMode) => {

@@ -140,6 +140,8 @@ export const createEmbedEditor = async (
         () =>
             buildCheatSheetContent({
                 showPrint: false,
+                // the category tabs down the drawer's left edge
+                tabsAside: true,
                 showOpenFullCheatSheet: false,
             }),
         {

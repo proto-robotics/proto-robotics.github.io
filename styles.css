@@ -2138,6 +2138,75 @@
         margin-right: 0;
     }
 
+    /* the tabs' category icons are for the drawer's column only */
+    cheatsheet-section-tabs button img {
+        display: none;
+    }
+
+    /* the drawer: the category tabs down its left edge, as bubbles like the
+       editor's categories (icon over name), and the rest beside them */
+    cheatsheet-content[data-tabs-aside='true'] {
+        display: grid;
+        grid-template-columns: 70px minmax(0, 1fr);
+        column-gap: 10px;
+        align-items: start;
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] > :not(cheatsheet-section-tabs) {
+        grid-column: 2;
+        min-width: 0;
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] > cheatsheet-section-tabs {
+        grid-column: 1;
+        grid-row: 1 / span 40;
+        position: sticky;
+        top: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+        margin: 0;
+        padding: 4px 3px;
+        overflow: visible;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.1), 0 4px 12px rgba(33, 36, 44, 0.1);
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: 5px 2px;
+        border: none;
+        border-radius: 10px;
+        background: none;
+        box-shadow: none;
+        color: var(--text);
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button img {
+        display: block;
+        width: 26px;
+        height: 26px;
+        transition: scale 100ms ease;
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button:hover {
+        background: color-mix(in srgb, var(--tab-color) 14%, #fff);
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button:hover img {
+        scale: 1.1;
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button[aria-current='true'] {
+        background: color-mix(in srgb, var(--tab-color) 18%, #fff);
+    }
+
     cheatsheet-drawer cheatsheet-section-content {
         --cheatsheet-column-gap: 6px;
 
