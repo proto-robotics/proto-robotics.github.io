@@ -46,6 +46,7 @@ import { getRoot } from '../helpers/rootHelper'
 import { devicesButton } from '../mods/devicesDialog'
 import { addNote, startNotes } from '../mods/notes'
 import { createClickModes } from '../mods/clickModes'
+import { startRadialMenu } from '../mods/radialMenu'
 import { openDevicesEvent, syncToolboxDevices } from '../mods/deviceField'
 import { lintBlocks } from '../mods/blockLinter'
 import { numberShadowTypes } from '../libraries/engine'
@@ -338,6 +339,10 @@ export default (
                 if (!view) {
                     startMultiselect(blocklyInstance)
                     blocklyInstance.cleanupCallbacks.push(clickModes.start())
+                    // the simplified menu's round menu (no toolbox then)
+                    blocklyInstance.cleanupCallbacks.push(
+                        startRadialMenu(blocklyInstance.workspace, CanvasWrap),
+                    )
                     // notes: the edge handle, links to blocks, their lines
                     blocklyInstance.cleanupCallbacks.push(
                         startNotes(blocklyInstance.workspace, refreshProgram),
