@@ -14,6 +14,7 @@ import {
 import { createIssuesDrawer } from '../helpers/issuesDrawerHelper'
 import { checkWithPyrefly } from '../helpers/pyreflyHelper'
 import { getRoot } from '../helpers/rootHelper'
+import { startLineSimplified } from '../mods/lineSimplified'
 
 /**
  * @param {object} [options] Embedding options (see BuildEmbedContent).
@@ -142,6 +143,8 @@ export default ({ persist = true, onChange = null } = {}) => {
             severity: diagnostic.severity,
             message: diagnostic.message,
             where: `Line ${diagnostic.line ?? 1}`,
+            // (a line's warning sign opens the drawer at its issues)
+            blockId: `line-${diagnostic.line ?? 1}`,
         }))
 
     let verifyTimeout = null
@@ -227,6 +230,9 @@ export default ({ persist = true, onChange = null } = {}) => {
         on('click', () => view.focus()),
     )
     scheduleVerify(0)
+
+    // the simplified menu's tools for it (on only with the menu on)
+    startLineSimplified(view, LineEditor, { revealIssues: (key) => issues.reveal(key) })
 
     return new EditorMode({
         name: 'line',
