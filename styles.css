@@ -3161,9 +3161,11 @@
            further when it still does not fit) */
         max-height: calc(100% - 126px);
         padding: 4px 3px;
-        border-radius: 14px;
+        /* square, with the hard grey edge under the top bar's pills */
+        border: 1px solid #e6e8ec;
+        border-radius: 0;
         background: rgba(255, 255, 255, 0.94);
-        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 6px 16px rgba(33, 36, 44, 0.12);
+        box-shadow: var(--edge), 0 1px 6px rgba(33, 36, 44, 0.08);
         scrollbar-width: none;
     }
 
@@ -3180,7 +3182,7 @@
         border-radius: inherit;
         pointer-events: none;
         background: var(--edge-colours, none);
-        opacity: 0.55;
+        opacity: 0.3;
         -webkit-mask:
             linear-gradient(90deg, #000, transparent 9px, transparent calc(100% - 9px), #000),
             linear-gradient(180deg, #000, transparent 9px, transparent calc(100% - 9px), #000);
