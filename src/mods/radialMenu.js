@@ -28,6 +28,7 @@
  */
 
 import * as Blockly from 'blockly'
+import { Order, pythonGenerator } from 'blockly/python'
 
 import { blockEntries, categoryLooks, loopBlockTypes, stepBlockTypes } from '../libraries/engine'
 import { clipboardStacks, copyToClipboard } from '../helpers/clipboardHelper'
@@ -209,6 +210,42 @@ const wedgePath = (inner, outer, a0, a1) => {
         `A ${outer} ${outer} 0 0 1 ${at(outer, a1)} ` +
         `L ${at(inner, a1)} A ${inner} ${inner} 0 0 0 ${at(inner, a0)} Z`
     )
+}
+
+// ---- the placeholder block --------------------------------------------------
+
+/**
+ * A real block that holds a slot while a block for it is picked: green,
+ * blank, saying Add Block. One stacks (for a gap, a mouth, over or under
+ * a block); one is round (for a socket). It comes and goes with no events,
+ * so nothing is saved or undone while it is there, and gives no Python.
+ * (Blockly's insertion markers would keep it out of a save too, but they
+ * are drawn grey and without words.)
+ */
+const PLACEHOLDER = 'proto_add_block'
+const PLACEHOLDER_VALUE = 'proto_add_value'
+const PLACEHOLDER_COLOUR = '#34B27D'
+const PLACEHOLDER_TEXT = '+  Add Block'
+
+const registerPlaceholders = () => {
+    if (Blockly.Blocks[PLACEHOLDER]) return
+    Blockly.Blocks[PLACEHOLDER] = {
+        init() {
+            this.appendDummyInput().appendField(PLACEHOLDER_TEXT)
+            this.setPreviousStatement(true)
+            this.setNextStatement(true)
+            this.setColour(PLACEHOLDER_COLOUR)
+        },
+    }
+    Blockly.Blocks[PLACEHOLDER_VALUE] = {
+        init() {
+            this.appendDummyInput().appendField(PLACEHOLDER_TEXT)
+            this.setOutput(true)
+            this.setColour(PLACEHOLDER_COLOUR)
+        },
+    }
+    pythonGenerator.forBlock[PLACEHOLDER] = () => ''
+    pythonGenerator.forBlock[PLACEHOLDER_VALUE] = () => ['0', Order.ATOMIC]
 }
 
 // ---- the ring's look ---------------------------------------------------------
@@ -560,64 +597,85 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     // ---- the ghost: where a block picked from a slot's ring goes ----
 
+    registerPlaceholders()
+    /** The placeholder block in the slot being filled, or null. */
     let Ghost = null
+    /** Runs a change to the canvas that is no edit: no undo, no save. */
+    const quietly = (change) => {
+        Blockly.Events.disable()
+        try {
+            return change()
+        } finally {
+            Blockly.Events.enable()
+            Blockly.renderManagement.triggerQueuedRenders(workspace)
+        }
+    }
     const dropGhost = () => {
-        Ghost?.remove()
+        const placeholder = Ghost
         Ghost = null
+        if (placeholder && !placeholder.isDisposed()) {
+            // (the blocks round it close up again; a socket gets its number back)
+            quietly(() => placeholder.dispose(true))
+        }
     }
-    /** The ghost's box for a slot, in workspace units. */
+    // never left in a program: gone when the page goes, and any that a
+    // save caught anyway is taken out when the program loads
+    window.addEventListener('pagehide', dropGhost)
+    const sweepPlaceholders = (event) => {
+        if (event.type !== Blockly.Events.BLOCK_CREATE && event.type !== Blockly.Events.FINISHED_LOADING) return
+        const stray = workspace
+            .getAllBlocks(false)
+            .filter((block) => (block.type === PLACEHOLDER || block.type === PLACEHOLDER_VALUE) && block !== Ghost)
+        if (stray.length) quietly(() => stray.forEach((block) => block.dispose(true)))
+    }
+    workspace.addChangeListener(sweepPlaceholders)
+    /** How wide a slot by a block reaches, in workspace units. */
     const GHOST = { w: 170, h: 40 }
-    const slotBox = ({ block, side, connection }) => {
-        const { left, top, right, bottom } = block.getBoundingRectangleWithoutChildren()
-        // in an empty socket: over it
-        if (side === 'input') {
-            return { x: connection.x - 2, y: connection.y - 2, w: 34, h: 30 }
-        }
-        // inside a C-shape: within its mouth, clear of its arms
-        if (side === 'inside') {
-            const room = right - connection.x - 14
-            return {
-                x: connection.x + 4,
-                y: connection.y + 3,
-                w: Math.max(60, Math.min(GHOST.w, room)),
-                h: GHOST.h - 8,
-            }
-        }
-        // over or under: as wide as the block it goes by (within reason)
-        const w = Math.max(100, Math.min(GHOST.w, right - left))
-        return {
-            x: left,
-            y: side === 'after' ? bottom + 3 : top - GHOST.h - 3,
-            w,
-            h: GHOST.h - 4,
-        }
-    }
     /**
-     * The ghost: a plain see-through block, dashed, with a + in the middle,
-     * where the new block goes (a pill on an empty socket).
+     * The ghost: a placeholder block put in the slot, so the blocks round
+     * it make room as for a real one. Picking a block puts it there in its
+     * place; closing the panel takes it away.
      */
     const showGhost = (slot) => {
         dropGhost()
-        const canvas = Canvas.getBoundingClientRect()
-        const box = slotBox(slot)
-        const at = Blockly.utils.svgMath.wsToScreenCoordinates(
-            workspace,
-            new Blockly.utils.Coordinate(box.x, box.y),
-        )
-        const socket = slot.side === 'input'
-        Ghost = el(
-            'div',
-            socket ? 'block-ghost block-ghost--socket' : 'block-ghost',
-            lucide('plus', socket ? 14 : 20),
-        )
-        Object.assign(Ghost.style, {
-            left: `${at.x - canvas.left}px`,
-            top: `${at.y - canvas.top}px`,
-            width: `${box.w * workspace.scale}px`,
-            height: `${box.h * workspace.scale}px`,
+        Ghost = quietly(() => {
+            const placeholder = workspace.newBlock(
+                slot.side === 'input' ? PLACEHOLDER_VALUE : PLACEHOLDER,
+            )
+            placeholder.initSvg()
+            placeholder.render()
+            placeholder.getSvgRoot().classList.add('proto-placeholder')
+            placeholder.setMovable(false)
+            placeholder.setDeletable(false)
+            if (slot.side === 'input') {
+                slot.connection.connect(placeholder.outputConnection)
+            } else if (slot.side === 'inside') {
+                slot.connection.connect(placeholder.previousConnection)
+            } else if (slot.side === 'after') {
+                slot.block.nextConnection.connect(placeholder.previousConnection)
+            } else {
+                // over a stack: the stack stays where it is
+                const was = slot.block.getRelativeToSurfaceXY()
+                placeholder.nextConnection.connect(slot.block.previousConnection)
+                Blockly.renderManagement.triggerQueuedRenders(workspace)
+                const now = slot.block.getRelativeToSurfaceXY()
+                placeholder.moveBy(was.x - now.x, was.y - now.y)
+            }
+            return placeholder
         })
-        Canvas.append(Ghost)
     }
+
+    /** A picture of the round placeholder, for the button by a number. */
+    const placeholderPicture = () =>
+        quietly(() => {
+            const block = workspace.newBlock(PLACEHOLDER_VALUE)
+            block.initSvg()
+            block.render()
+            Blockly.renderManagement.triggerQueuedRenders(workspace)
+            const Picture = picture({ svgRoot: block.getSvgRoot().cloneNode(true) })
+            block.dispose(false)
+            return Picture
+        })
     const onKey = (event) => {
         if (!Menu) {
             return
@@ -2115,9 +2173,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         dropFieldAdd()
         const box = Canvas.getBoundingClientRect()
         const at = field.getBoundingClientRect()
-        FieldAdd = el('button', 'field-add-button', lucide('puzzle', 16))
+        FieldAdd = el('button', 'field-add-button')
         FieldAdd.type = 'button'
-        FieldAdd.append('Add Block')
+        FieldAdd.setAttribute('aria-label', 'Add Block')
+        FieldAdd.append(placeholderPicture())
         // under the number, or over it near the bottom of the canvas
         const below = at.bottom - box.top + 44 < box.height
         FieldAdd.style.left = `${at.left - box.left}px`
@@ -2129,6 +2188,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             slotMenu({ block: connection.getSourceBlock(), side: 'input', connection })
         })
         Canvas.append(FieldAdd)
+        fitPicture(FieldAdd.querySelector('svg'), Infinity, Infinity, workspace.scale)
         // it goes when the editor does
         fieldWatch = setInterval(() => {
             if (!Blockly.WidgetDiv.isVisible()) dropFieldAdd()
@@ -2515,6 +2575,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
         workspace.removeChangeListener(onClick)
         workspace.removeChangeListener(onCreate)
+        workspace.removeChangeListener(sweepPlaceholders)
+        window.removeEventListener('pagehide', dropGhost)
         document.removeEventListener('pointerdown', onPress, true)
         document.removeEventListener('pointerdown', onNoteDown, true)
         document.removeEventListener('pointerdown', onFieldDown, true)

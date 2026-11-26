@@ -3394,23 +3394,33 @@
     }
 
     /* Add Block by a number being typed: a block in its slot instead */
+    /* the round placeholder block itself, as the button */
     .block-canvas-wrap .field-add-button {
         position: absolute;
         z-index: 46;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        height: 34px;
-        padding: 0 14px 0 10px;
-        border: 2px solid #fff;
-        border-radius: 999px;
-        background: linear-gradient(#45c993, #2fa772);
-        box-shadow: 0 3px 0 #1f7d55, 0 6px 14px rgba(33, 36, 44, 0.22);
-        color: #fff;
-        font-size: 13px;
-        font-weight: 800;
+        display: block;
+        padding: 0;
+        border: none;
+        background: none;
+        box-shadow: none;
+        filter: drop-shadow(0 3px 6px rgba(33, 36, 44, 0.25));
         cursor: pointer;
         animation: wheel-fade 140ms ease-out;
+    }
+
+    .block-canvas-wrap .field-add-button:hover {
+        filter: drop-shadow(0 3px 6px rgba(33, 36, 44, 0.25)) brightness(1.08);
+    }
+
+    /* the placeholder block in a slot: it breathes, to say it is waiting */
+    .proto-placeholder > .blocklyPath {
+        animation: placeholder-breathe 900ms ease-in-out infinite alternate;
+    }
+
+    @keyframes placeholder-breathe {
+        to {
+            fill-opacity: 0.75;
+        }
     }
 
     /* where a block picked from a slot's ring will go */
