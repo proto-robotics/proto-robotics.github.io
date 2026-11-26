@@ -1,30 +1,36 @@
 /*
  * The simplified menu's canvas: no toolbox, no block list. A click on the
- * empty canvas, or on a block, opens the block wheel over the canvas:
+ * empty canvas, or on a block, opens a round menu where it was clicked:
  *
- *   tabs     across the top, one per category and a Change tab. The open
- *            one is a pill with its name, with a dot per page under it.
- *   wheel    in the middle, eight wedges, one block in each. The hub
- *            shows the block under the pointer, bigger, with its name.
- *            A click puts the block where the canvas was clicked; a drag
- *            takes it out like from the toolbox.
+ *   wrench  other changes: undo, redo, tidy up, a note; for a block,
+ *           copy, turn off or on, delete.
+ *   plus    the categories, in a ring. A category opens the block wheel
+ *           on it.
+ *
+ * The block wheel lies over the canvas:
+ *
+ *   tabs     across the top, one per category. The open one is a pill
+ *            with its name, with a dot per page under it. Back, top left,
+ *            goes back to the categories.
+ *   wheel    in the middle, eight wedges, one block in each, as big as
+ *            fits to read. Over it, the block under the pointer at full
+ *            size. A click puts the block where the canvas was clicked; a
+ *            drag takes it out like from the toolbox.
  *   sides    the page before and the page after, as small wheels: a
  *            category with more than eight blocks runs on to a second
  *            page, and past the last page comes the next category.
  *
  * On a block, only blocks that fit it are offered (in a slot, inside it,
  * or after it, where a dragged block would show its ghost), and the block
- * goes there. Change holds undo, redo, tidy up and a note on the canvas;
- * copy, turn off or on, and delete on a block.
- *
- * A ripple shows where the canvas was clicked; a ring pulses around a
- * clicked block. Only while the page has the `simplified` class (see
- * BuildPageContent.js).
+ * goes there. A ripple shows where the canvas was clicked; a ring pulses
+ * around a clicked block. Only while the page has the `simplified` class
+ * (see BuildPageContent.js).
  */
 
 import * as Blockly from 'blockly'
 
 import { categoryLooks, loopBlockTypes, stepBlockTypes } from '../libraries/engine'
+import { showToast } from '../helpers/toastHelper'
 import { toggleBlockDisabled } from './clickModes'
 import { addNote } from './notes'
 import { insideLoop } from './stepBlocks'
@@ -33,7 +39,9 @@ import { insideLoop } from './stepBlocks'
 
 const LUCIDE = {
     wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
     x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
     left: '<path d="m15 18-6-6 6-6"/>',
     right: '<path d="m9 18 6-6-6-6"/>',
     undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
@@ -69,9 +77,6 @@ const SLOTS = 8
 
 /** The room over the wheel for the block under the pointer, full size. */
 const PREVIEW_ROOM = 64
-
-/** The Change tab's colour: a grey, so it reads as no category. */
-const CHANGE_COLOUR = '#6B7280'
 
 /** The tab the wheel last showed, opened again next time if offered. */
 let lastTab = null
@@ -461,6 +466,191 @@ export const startRadialMenu = (workspace, Canvas) => {
         document.addEventListener('pointerup', stop, true)
     }
 
+    // ---- press and slide ----
+    //
+    // Past the first ring, a press can carry on: hold on Add Block (or
+    // the wrench, or a category) and the next ring opens at once; slide
+    // onto a category and it opens after a moment; let go on a block or
+    // an action and it is picked. A plain click works as before.
+
+    /** How long the pointer rests on a ring-opening button to open it. */
+    const DWELL = 180
+    /** How far the pointer moves after a ring opens before it counts. */
+    const SETTLE = 12
+
+    /** Whether a press that opened a ring is still held. */
+    let holding = false
+    /** The button that press was on (its own release is no pick). */
+    let heldFrom = null
+    /** Where the pointer is, in the page. */
+    let pointer = { x: 0, y: 0 }
+    /** Where it was when the last ring opened, and whether it has left. */
+    let settledFrom = { x: 0, y: 0 }
+    let settled = true
+    let hovered = null
+    let dwellTimer = 0
+    /** A pick made on release; the click that may follow is no second one. */
+    let pickedAt = 0
+
+    /**
+     * Makes a menu button work by click, and by press and slide: one that
+     * opens another ring (`opens`) does so as soon as it is pressed, and
+     * the press stays held for the next ring.
+     * @param {HTMLElement} Button
+     * @param {() => void} act
+     * @param {boolean} [opens]
+     */
+    const wire = (Button, act, opens = false) => {
+        Button.dataset.radial = opens ? 'opens' : 'pick'
+        Button.radialAct = act
+        Button.addEventListener('click', () => {
+            if (Date.now() - pickedAt > 300) {
+                act()
+            }
+        })
+        if (opens) {
+            Button.addEventListener('pointerdown', (event) => {
+                if (event.button !== 0) {
+                    return
+                }
+                event.preventDefault()
+                holding = true
+                heldFrom = Button
+                pickedAt = Date.now() // its own click is not another
+                act()
+            })
+        }
+    }
+
+    /** A ring just opened: what is under a held pointer does not count yet. */
+    const armUnderPointer = () => {
+        settledFrom = { ...pointer }
+        settled = !holding
+    }
+
+    const buttonAt = ({ x, y }) =>
+        document
+            .elementFromPoint(x, y)
+            ?.closest?.('.radial-menu [data-radial]') ?? null
+
+    const hover = (Button) => {
+        if (Button === hovered) {
+            return
+        }
+        hovered?.classList.remove('radial-hover')
+        clearTimeout(dwellTimer)
+        hovered = Button
+        Button?.classList.add('radial-hover')
+        if (Button?.dataset.radial === 'opens') {
+            dwellTimer = setTimeout(() => {
+                if (holding && hovered === Button && Button.isConnected) {
+                    hover(null)
+                    heldFrom = Button
+                    Button.radialAct()
+                }
+            }, DWELL)
+        }
+    }
+
+    const onSlide = (event) => {
+        pointer = { x: event.clientX, y: event.clientY }
+        if (!holding) {
+            return
+        }
+        if (!(event.buttons & 1)) {
+            holding = false
+            hover(null)
+            return
+        }
+        if (
+            !settled &&
+            Math.hypot(pointer.x - settledFrom.x, pointer.y - settledFrom.y) >=
+                SETTLE
+        ) {
+            settled = true
+        }
+        hover(settled ? buttonAt(pointer) : null)
+    }
+
+    const onLetGo = (event) => {
+        if (!holding) {
+            return
+        }
+        holding = false
+        hover(null)
+        const Button = buttonAt({ x: event.clientX, y: event.clientY })
+        if (
+            settled &&
+            Button &&
+            Button !== heldFrom &&
+            Button.dataset.radial === 'pick'
+        ) {
+            pickedAt = Date.now()
+            Button.radialAct()
+        }
+    }
+    document.addEventListener('pointermove', onSlide, true)
+    document.addEventListener('pointerup', onLetGo, true)
+
+    /**
+     * Opens the menu at the press, showing a ring of buttons around a
+     * middle one.
+     * @param {{icon?: string, image?: string, label: string,
+     *     colour?: string, act: () => void, opens?: boolean}[]} items
+     *     `opens` marks one that opens another ring (see wire).
+     * @param {{icon: string, label: string, act: () => void}} middle
+     */
+    const ring = (items, middle) => {
+        close()
+        Menu = el('div', 'radial-menu')
+        const step = Math.min(360 / items.length, 60)
+        const radius = Math.max(76, 84 / ((step * Math.PI) / 180))
+        const box = Canvas.getBoundingClientRect()
+        const reach = radius + 48
+        const { x, y } = local(press)
+        const cx = Math.min(Math.max(x, reach), box.width - reach)
+        const cy = Math.min(Math.max(y, reach), box.height - reach)
+        Menu.style.left = `${cx}px`
+        Menu.style.top = `${cy}px`
+
+        const Middle = el('button', 'radial-middle', lucide(middle.icon))
+        Middle.type = 'button'
+        Middle.title = middle.label
+        Middle.setAttribute('aria-label', middle.label)
+        wire(Middle, middle.act)
+        Menu.append(Middle)
+
+        const start = -90 - (step * (items.length - 1)) / 2
+        items.forEach((item, index) => {
+            const angle = ((start + step * index) * Math.PI) / 180
+            const Item = el('button', 'radial-item')
+            Item.type = 'button'
+            Item.style.setProperty('--x', `${Math.cos(angle) * radius}px`)
+            Item.style.setProperty('--y', `${Math.sin(angle) * radius}px`)
+            Item.style.setProperty('--delay', `${index * 25}ms`)
+            const Bubble = el(
+                'span',
+                'radial-bubble',
+                item.icon ? lucide(item.icon) : '',
+            )
+            if (item.image) {
+                const Image = el('img')
+                Image.src = item.image
+                Image.alt = ''
+                Bubble.append(Image)
+            }
+            if (item.colour) {
+                Bubble.style.setProperty('--colour', item.colour)
+            }
+            Item.append(Bubble, el('span', 'radial-label'))
+            Item.lastChild.textContent = item.label
+            wire(Item, item.act, item.opens)
+            Menu.append(Item)
+        })
+        Canvas.append(Menu)
+        armUnderPointer()
+    }
+
     const doThen = (act) => () => {
         close()
         act()
@@ -472,11 +662,17 @@ export const startRadialMenu = (workspace, Canvas) => {
      * Opens the wheel over the canvas.
      * @param {{name: string, colour: string, image?: string, icon?: string,
      *     items: ({block: Blockly.BlockSvg} | {icon: string, label: string,
-     *     act: () => void})[]}[]} tabs In order; Change last.
+     *     act: () => void})[]}[]} tabs In order.
      * @param {(block: Blockly.BlockSvg) => void} pick Puts a block.
+     * @param {{start?: string, back?: () => void}} [options] The tab to
+     *     open on, and what Back (top left) goes back to.
      */
-    const wheel = (tabs, pick) => {
+    const wheel = (tabs, pick, { start, back } = {}) => {
         close()
+        // a press that opened it from a ring ends here: nothing to slide to
+        holding = false
+        hover(null)
+        const openedAt = Date.now()
         // each tab in pages of SLOTS, one after the other
         const pages = tabs.flatMap((tab) => {
             const count = Math.max(1, Math.ceil(tab.items.length / SLOTS))
@@ -489,14 +685,19 @@ export const startRadialMenu = (workspace, Canvas) => {
         })
         let at = Math.max(
             0,
-            pages.findIndex((page) => page.tab.name === lastTab),
+            pages.findIndex((page) => page.tab.name === (start ?? lastTab)),
         )
 
         Menu = el('div', 'wheel-menu')
         Menu.setAttribute('role', 'dialog')
         Menu.setAttribute('aria-label', 'Blocks')
         const Backdrop = el('div', 'wheel-backdrop')
-        Backdrop.addEventListener('click', close)
+        // (the click that ends the press that opened it is not a close)
+        Backdrop.addEventListener('click', () => {
+            if (Date.now() - openedAt > 300) {
+                close()
+            }
+        })
         const Tabs = el('div', 'wheel-tabs')
         const Close = el('button', 'wheel-close', lucide('x', 24))
         Close.type = 'button'
@@ -504,6 +705,14 @@ export const startRadialMenu = (workspace, Canvas) => {
         Close.addEventListener('click', close)
         const Stage = el('div', 'wheel-stage')
         Menu.append(Backdrop, Stage, Tabs, Close)
+        if (back) {
+            const Back = el('button', 'wheel-back', lucide('back', 24))
+            Back.type = 'button'
+            Back.setAttribute('aria-label', 'Back')
+            Back.title = 'Back'
+            Back.addEventListener('click', back)
+            Menu.append(Back)
+        }
         Canvas.append(Menu)
 
         /** The size of everything, from the canvas's size. */
@@ -835,7 +1044,7 @@ export const startRadialMenu = (workspace, Canvas) => {
         draw()
     }
 
-    /** The tabs for a click on the canvas, or on `target`. */
+    /** The wheel's tabs for a click on the canvas, or on `target`. */
     const tabsFor = (target) => {
         const blockTabs = categories()
             .map((category) => ({
@@ -848,13 +1057,7 @@ export const startRadialMenu = (workspace, Canvas) => {
                 ).map((block) => ({ block })),
             }))
             .filter((tab) => tab.items.length)
-        const change = {
-            name: 'Change',
-            colour: CHANGE_COLOUR,
-            icon: 'wrench',
-            items: target ? blockChanges(target) : canvasChanges(),
-        }
-        return [...blockTabs, change]
+        return blockTabs
     }
 
     const canvasChanges = () => [
@@ -923,11 +1126,83 @@ export const startRadialMenu = (workspace, Canvas) => {
         ]
     }
 
-    const open = (target) =>
-        wheel(tabsFor(target), (block) => {
+    /**
+     * The categories in a ring around Back; each opens the block wheel on
+     * itself, with the others as its tabs.
+     */
+    const categoriesMenu = (target, back) => {
+        const tabs = tabsFor(target)
+        if (!tabs.length) {
+            showToast('info', 'Nothing fits here', 'Try the block after it.')
+            return
+        }
+        const pick = (block) => {
             close()
             place(block, target)
-        })
+        }
+        const show = () =>
+            ring(
+                tabs.map((tab) => ({
+                    image: tab.image,
+                    label: tab.name,
+                    colour: tab.colour,
+                    opens: true,
+                    act: () => wheel(tabs, pick, { start: tab.name, back: show }),
+                })),
+                { icon: 'back', label: 'Back', act: back },
+            )
+        show()
+    }
+
+    const spaceMenu = () =>
+        ring(
+            [
+                {
+                    icon: 'wrench',
+                    label: 'Change',
+                    opens: true,
+                    act: () =>
+                        ring(canvasChanges(), {
+                            icon: 'back',
+                            label: 'Back',
+                            act: spaceMenu,
+                        }),
+                },
+                {
+                    icon: 'plus',
+                    label: 'Add Block',
+                    opens: true,
+                    act: () => categoriesMenu(null, spaceMenu),
+                },
+            ],
+            { icon: 'x', label: 'Close', act: close },
+        )
+
+    const blockMenu = (block) => {
+        const back = () => blockMenu(block)
+        ring(
+            [
+                {
+                    icon: 'wrench',
+                    label: 'Change',
+                    opens: true,
+                    act: () =>
+                        ring(blockChanges(block), {
+                            icon: 'back',
+                            label: 'Back',
+                            act: back,
+                        }),
+                },
+                {
+                    icon: 'plus',
+                    label: 'Add Block',
+                    opens: true,
+                    act: () => categoriesMenu(block, back),
+                },
+            ],
+            { icon: 'x', label: 'Close', act: close },
+        )
+    }
 
     // a click (Blockly's: a press that did not drag)
     const onClick = (event) => {
@@ -936,7 +1211,7 @@ export const startRadialMenu = (workspace, Canvas) => {
         }
         if (event.targetType === 'workspace') {
             ripple(press)
-            open(null)
+            spaceMenu()
         } else if (event.targetType === 'block') {
             let block = workspace.getBlockById(event.blockId)
             while (block?.isShadow()) {
@@ -944,7 +1219,7 @@ export const startRadialMenu = (workspace, Canvas) => {
             }
             if (block) {
                 pulse(block)
-                open(block)
+                blockMenu(block)
             }
         }
     }
@@ -970,6 +1245,9 @@ export const startRadialMenu = (workspace, Canvas) => {
         workspace.removeChangeListener(onClick)
         Canvas.removeEventListener('pointerdown', onPress, true)
         document.removeEventListener('keydown', onKey)
+        document.removeEventListener('pointermove', onSlide, true)
+        document.removeEventListener('pointerup', onLetGo, true)
+        clearTimeout(dwellTimer)
         window.removeEventListener('resize', onResize)
     }
 }
