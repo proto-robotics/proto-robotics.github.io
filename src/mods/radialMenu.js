@@ -565,7 +565,14 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     /** The ghost's box for a slot, in workspace units. */
     const GHOST = { w: 170, h: 40 }
-    const slotBox = ({ block, side }) => {
+    const slotBox = ({ block, side, connection }) => {
+        // inside a C-shape: in its mouth; in an empty socket: over it
+        if (side === 'inside') {
+            return { x: connection.x, y: connection.y, w: GHOST.w, h: GHOST.h * 0.8 }
+        }
+        if (side === 'input') {
+            return { x: connection.x - 2, y: connection.y - 2, w: 34, h: 30 }
+        }
         const { left, top, bottom } = block.getBoundingRectangleWithoutChildren()
         return {
             x: left,
@@ -1487,6 +1494,25 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         let best = null
         for (const block of workspace.getAllBlocks(false)) {
             if (block.isShadow() || block.isInsertionMarker?.()) continue
+            // in the empty mouth of a C-shape (If, Repeat, Forever...)
+            for (const input of block.inputList) {
+                const connection = input.connection
+                if (
+                    input.type !== Blockly.inputs.inputTypes.STATEMENT ||
+                    !connection ||
+                    connection.targetBlock()
+                ) {
+                    continue
+                }
+                if (
+                    at.x >= connection.x - 8 &&
+                    at.x <= connection.x + GHOST.w + 40 &&
+                    at.y >= connection.y - 6 &&
+                    at.y <= connection.y + 34
+                ) {
+                    return { block, side: 'inside', connection }
+                }
+            }
             const { left, top, right, bottom } = block.getBoundingRectangleWithoutChildren()
             if (at.x < left - 12 || at.x > Math.max(right, left + GHOST.w) + 12) continue
             const under = at.y - bottom
@@ -1501,6 +1527,32 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         return best && { block: best.block, side: best.side }
     }
 
+    /**
+     * An empty socket of `block` (a value input with nothing in it, not a
+     * number) at or just by `point`, as a slot, or null.
+     */
+    const socketAt = (block, point) => {
+        const at = Blockly.utils.svgMath.screenToWsCoordinates(
+            workspace,
+            new Blockly.utils.Coordinate(point.x, point.y),
+        )
+        for (const input of block.inputList) {
+            const connection = input.connection
+            if (input.type !== Blockly.inputs.inputTypes.VALUE || !connection || connection.targetBlock()) {
+                continue
+            }
+            if (
+                at.x >= connection.x - 14 &&
+                at.x <= connection.x + 40 &&
+                at.y >= connection.y - 10 &&
+                at.y <= connection.y + 34
+            ) {
+                return { block, side: 'input', connection }
+            }
+        }
+        return null
+    }
+
     /** The last block of a stack (a clipboard stack goes in by its ends). */
     const lastOf = (block) => {
         let last = block
@@ -1510,6 +1562,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /** Whether `block` (or the stack it tops) can go in a slot. */
     const slotFits = (slot, block) => {
+        if (slot.side === 'inside' || slot.side === 'input') {
+            return Boolean(joinerFor(slot.connection, block))
+        }
         if (slot.side === 'after') {
             return Boolean(joinerFor(slot.block.nextConnection, block))
         }
@@ -1529,7 +1584,11 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             const block = Blockly.serialization.blocks.append(stateOf(source), workspace, {
                 recordUndo: true,
             })
-            if (slot.side === 'after') {
+            if (slot.side === 'inside') {
+                slot.connection.connect(block.previousConnection)
+            } else if (slot.side === 'input') {
+                slot.connection.connect(block.outputConnection)
+            } else if (slot.side === 'after') {
                 slot.block.nextConnection.connect(block.previousConnection)
             } else {
                 // the block under stays where it was; the new one goes on top
@@ -2312,7 +2371,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         // on the empty canvas, only a click just over or under a block
         // opens a ring (its other tools are buttons)
         if (event.targetType === 'workspace') {
-            const slot = slotAt(press)
+            // (an empty socket's gap is canvas, not block)
+            const socket = workspace
+                .getAllBlocks(false)
+                .filter((block) => !block.isShadow())
+                .map((block) => socketAt(block, press))
+                .find(Boolean)
+            const slot = socket ?? slotAt(press)
             if (slot) {
                 slotMenu(slot)
             }
@@ -2322,6 +2387,12 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 block = block.getParent()
             }
             if (block) {
+                // on or just by an empty socket: fill it from the panel
+                const socket = socketAt(block, press)
+                if (socket) {
+                    slotMenu(socket)
+                    return
+                }
                 pulse(block)
                 blockMenu(block)
             }
