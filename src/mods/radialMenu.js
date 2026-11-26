@@ -2882,19 +2882,22 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     })
 
     /**
-     * The glow round the column's inside edge (styles.css): down its
-     * length, each category's colour beside it.
+     * The glow round the column's inside edge (styles.css): the brand's
+     * red, blue and yellow beside its first three buttons, and none below.
      */
+    const BRAND_GLOW = ['#f2737b', '#6395cf', '#f8bf41']
     const glowColumn = () => {
         const height = Column.scrollHeight
-        if (!height) return
-        const stops = [...Column.children]
-            .filter((Button) => Button.dataset.tab)
-            .map((Button) => {
-                const middle = ((Button.offsetTop + Button.offsetHeight / 2) / height) * 100
-                return `${Button.style.getPropertyValue('--colour')} ${middle.toFixed(1)}%`
-            })
-        if (stops.length) Column.style.setProperty('--edge-colours', `linear-gradient(180deg, ${stops.join(', ')})`)
+        const first = [...Column.children].filter((Button) => Button.dataset.tab).slice(0, BRAND_GLOW.length)
+        if (!height || !first.length) return
+        const at = (y) => `${((y / height) * 100).toFixed(1)}%`
+        const stops = first.map(
+            (Button, index) => `${BRAND_GLOW[index]} ${at(Button.offsetTop + Button.offsetHeight / 2)}`,
+        )
+        // gone by the bottom of the last of them
+        const last = first[first.length - 1]
+        stops.push(`transparent ${at(last.offsetTop + last.offsetHeight)}`)
+        Column.style.setProperty('--edge-colours', `linear-gradient(180deg, ${stops.join(', ')})`)
     }
 
     /** Zooms the column out just enough that all of it fits the canvas. */
