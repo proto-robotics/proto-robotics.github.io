@@ -61,6 +61,9 @@ const LUCIDE = {
     expand: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
     inputs: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
     selectAll: '<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/><rect width="8" height="8" x="8" y="8" rx="1"/>',
+    insert: '<path d="M11 12H3"/><path d="M16 6H3"/><path d="M16 18H3"/><path d="M18 9v6"/><path d="M21 12h-6"/>',
+    above: '<path d="M5 3h14"/><path d="m18 13-6-6-6 6"/><path d="M12 7v14"/>',
+    below: '<path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/>',
     more: '<circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/>',
     cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
     zoomIn: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6"/><path d="M8 11h6"/>',
@@ -1767,7 +1770,18 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         // a free spot on the canvas takes any block
         if (slot.side === 'free') return true
         if (slot.side === 'inside' || slot.side === 'input') {
-            return Boolean(joinerFor(slot.connection, block))
+            if (!joinerFor(slot.connection, block)) return false
+            // put in between (Insert): what was there goes under it, so
+            // its last block must take it
+            const under = slot.side === 'inside' ? slot.connection.targetBlock() : null
+            if (under?.previousConnection) {
+                const own = lastOf(block).nextConnection
+                if (!own) return false
+                const want = under.previousConnection.getCheck()
+                const have = own.getCheck()
+                if (want && have && !want.some((type) => have.includes(type))) return false
+            }
+            return true
         }
         if (slot.side === 'after') {
             return Boolean(joinerFor(slot.block.nextConnection, block))
@@ -2249,6 +2263,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     ).select?.()
                 },
             },
+            // a block put in just over or under it, between it and its
+            // neighbours (a tap there finds no free slot when it has them)
+            ...insertItems(block),
             // the rest, on an arc outside the ring
             {
                 icon: 'more',
@@ -2590,6 +2607,43 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
     })
     document.addEventListener('pointerup', onNoteUp, true)
+
+    /**
+     * Insert, with Above and Below on its arc: the Add Block placeholder
+     * goes in just over or under the block, the blocks round it make room,
+     * and the panel opens with what fits there. None for a block that
+     * plugs into a slot (it has no over or under).
+     */
+    const insertItems = (block) => {
+        const children = []
+        if (block.previousConnection) {
+            const holder = block.previousConnection.targetConnection
+            children.push({
+                icon: 'above',
+                label: 'Above',
+                colour: PLACEHOLDER_COLOUR,
+                // between it and what it hangs from, or on top of its stack
+                act: doThen(() =>
+                    slotMenu(holder ? { side: 'inside', block, connection: holder } : { side: 'before', block }),
+                ),
+            })
+        }
+        if (block.nextConnection) {
+            const next = block.nextConnection
+            children.push({
+                icon: 'below',
+                label: 'Below',
+                colour: PLACEHOLDER_COLOUR,
+                // between it and the block under it, or at the end
+                act: doThen(() =>
+                    slotMenu(next.targetBlock() ? { side: 'inside', block, connection: next } : { side: 'after', block }),
+                ),
+            })
+        }
+        return children.length
+            ? [{ icon: 'insert', label: 'Insert', colour: PLACEHOLDER_COLOUR, children }]
+            : []
+    }
 
     // a click on a block: what can be done to it
     const blockMenu = (block) =>
