@@ -38,7 +38,7 @@ import { toggleBlockDisabled } from './clickModes'
 import { dragLocks } from './mods'
 import { addNote, addNoteBy, noteLinked, unlinkNote } from './notes'
 import { insideLoop } from './stepBlocks'
-import { cornerMosaicIn } from '../helpers/mosaicHelper'
+import { cornerMosaicsIn } from '../helpers/mosaicHelper'
 
 // ---- icons (Lucide, ISC licence: lucide.dev) --------------------------------
 
@@ -2708,8 +2708,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             const look = categories().find((each) => each.name === name)
             const colour = tab?.colour ?? look?.colour ?? RING_COLOUR
             Grid.style.setProperty('--colour', colour)
-            // the top bar's bubbles in its top left corner, in shades of its colour
-            if (/^#[0-9a-f]{6}$/i.test(colour)) Grid.style.setProperty('--corner-mosaic', cornerMosaicIn(colour))
+            // the top bar's bubbles in its top left corner (and a few in the
+            // bottom right), in shades of its colour
+            if (/^#[0-9a-f]{6}$/i.test(colour)) {
+                const corners = cornerMosaicsIn(colour)
+                Grid.style.setProperty('--corner-mosaic', corners.topLeft)
+                Grid.style.setProperty('--corner-mosaic-low', corners.bottomRight)
+            }
             for (const Button of Column.children) {
                 Button.classList.toggle('is-open', Button.dataset.tab === name)
             }

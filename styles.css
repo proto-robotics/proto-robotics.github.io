@@ -3317,11 +3317,14 @@
         min-height: 0;
         width: 100%;
         border-radius: 14px;
-        /* the top bar's bubbles in its top left corner, in shades of the
-           category's colour (radialMenu.js), fading to white downward */
+        /* the top bar's bubbles in its top left corner, and fewer in the
+           bottom right, in shades of the category's colour (radialMenu.js),
+           each fading to white toward the middle */
         background:
-            linear-gradient(180deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.55) 45px, #fff 85px),
+            linear-gradient(180deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.55) 45px, #fff 85px) top / 100% 85px no-repeat,
+            linear-gradient(0deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.55) 30px, #fff 60px) bottom / 100% 60px no-repeat,
             var(--corner-mosaic, none) left top / min(280px, 60%) auto no-repeat,
+            var(--corner-mosaic-low, none) right bottom / min(160px, 35%) auto no-repeat,
             #fff;
         /* the hard grey edge, as the category column's and the top bar's
            pills */

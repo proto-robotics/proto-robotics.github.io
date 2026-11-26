@@ -339,8 +339,8 @@ export const createMosaic = ({
  * A mosaic as a CSS picture (`url(...)`), faint: a band along a panel's top.
  * @returns {string}
  */
-const mosaicPicture = ({ side, seed, palette, cols, rows, opacity = 0.28 }) => {
-    const band = createMosaic({ side, seed, palette, rows, minCols: cols, maxCols: cols, widthFraction: 0 })
+const mosaicPicture = ({ side, anchor = 'top', seed, palette, cols, rows, opacity = 0.28 }) => {
+    const band = createMosaic({ side, anchor, seed, palette, rows, minCols: cols, maxCols: cols, widthFraction: 0 })
     const width = Number(band.getAttribute('width'))
     const height = Number(band.getAttribute('height'))
     const svg = `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" opacity="${opacity}">${band.innerHTML}</svg>`
@@ -403,18 +403,28 @@ export const shadesOf = (colour, count = 9) => {
 const pictureCache = new Map()
 
 /**
- * The mosaic for a panel's top left corner in shades of one colour (the
- * block panel's, in its category's), as a CSS `url(...)` value, made once
- * per colour. Faint: the blocks in front are the same colour.
+ * The mosaics for a panel's corners in shades of one colour (the block
+ * panel's, in its category's): a band in the top left, and a smaller,
+ * fainter one in the bottom right, as CSS `url(...)` values, made once per
+ * colour. Faint: the blocks in front are the same colour.
  * @param {string} colour `#rrggbb`.
- * @returns {string}
+ * @returns {{topLeft: string, bottomRight: string}}
  */
-export const cornerMosaicIn = (colour) => {
+export const cornerMosaicsIn = (colour) => {
     if (!pictureCache.has(colour)) {
-        pictureCache.set(
-            colour,
-            mosaicPicture({ side: 'left', seed: 77, palette: shadesOf(colour), cols: 14, rows: 4, opacity: 0.16 }),
-        )
+        const palette = shadesOf(colour)
+        pictureCache.set(colour, {
+            topLeft: mosaicPicture({ side: 'left', seed: 77, palette, cols: 14, rows: 4, opacity: 0.16 }),
+            bottomRight: mosaicPicture({
+                side: 'right',
+                anchor: 'bottom',
+                seed: 42,
+                palette,
+                cols: 8,
+                rows: 3,
+                opacity: 0.12,
+            }),
+        })
     }
     return pictureCache.get(colour)
 }
