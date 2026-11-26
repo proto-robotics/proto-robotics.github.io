@@ -3045,7 +3045,8 @@
     }
 
     /* on: everything but the switch goes */
-    /* on: the bar keeps the project name, File and Send to Brain; the
+    /* on: the bar keeps the project name, Send to Brain, Import and
+       Export; the
        canvas keeps the Code, Issues and Cheatsheet drawers (Delete is in
        a block's ring, so the trash goes too). The rest is in the round
        menus (radialMenu.js). */
@@ -3062,11 +3063,6 @@
     body.simplified .blocklyMultiselect,
     body.simplified .blocklyBackpack {
         display: none !important;
-    }
-
-    /* File is only for the simplified menu */
-    body:not(.simplified) tool-bar > .file-button {
-        display: none;
     }
 }
 

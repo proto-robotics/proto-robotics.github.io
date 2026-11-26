@@ -19,7 +19,7 @@ import { EditorMode, historyChangeEvent } from '../classes/editorMode'
 import createCheatSheetDrawer from '../helpers/cheatSheetDrawerHelper'
 import { watchPhoneLayout } from '../helpers/phoneLayoutHelper'
 import { ensureProjectName } from '../helpers/popUpHelper'
-import { openRingMenu, toggleMinimapEvent } from '../mods/radialMenu'
+import { toggleMinimapEvent } from '../mods/radialMenu'
 
 /**
  * Builds the coding page and its two editor modes.
@@ -168,39 +168,26 @@ export default (
     })
     BrainButton.classList.add('keep-simplified')
 
-    // With the simplified menu on, Export and Import go behind one File
-    // button that opens a ring (radialMenu.js). Python is reached from the
-    // Code drawer's Open in Line Editor.
-    const FileButton = button(
-        { type: 'button', class: 'file-button keep-simplified' },
-        'File',
-        on('click', () =>
-            openRingMenu(FileButton, [
-                {
-                    icon: 'save',
-                    label: 'Save',
-                    colour: '#34B27D',
-                    act: exportProject,
-                },
-                {
-                    icon: 'open',
-                    label: 'Open',
-                    colour: '#4C7FD9',
-                    act: importProject,
-                },
-            ]),
-        ),
+    // Import, then Export, after Send to Brain (simplified menu or not)
+    const ImportButton = button(
+        { type: 'button', class: 'keep-simplified' },
+        'Import',
+        on('click', importProject),
+    )
+    const ExportButton = button(
+        { type: 'button', class: 'keep-simplified' },
+        'Export',
+        on('click', exportProject),
     )
 
     const Toolbar = tag(
         'tool-bar',
         ProjectNameInput,
-        FileButton,
         UndoButton,
         RedoButton,
         BrainButton,
-        button('Export', on('click', exportProject)),
-        button('Import', on('click', importProject)),
+        ImportButton,
+        ExportButton,
         MinimapToggle,
         button(
             'Switch Editor',
