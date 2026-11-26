@@ -3323,7 +3323,7 @@
 
     /* a strip of the category's colour along its top, as proto-learn's
        hero bands (src/styles/home.css): a light glow at the right end and
-       white stripes sliding slowly across */
+       white stripes, still */
     .block-grid__panel::before {
         content: '';
         position: absolute;
@@ -3337,16 +3337,6 @@
             repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.24) 0 10px, transparent 10px 26px),
             radial-gradient(50% 220% at 100% 0%, color-mix(in srgb, var(--colour) 45%, #fff), transparent 70%),
             var(--colour);
-        animation: panel-stripes 5s linear infinite;
-    }
-
-    @keyframes panel-stripes {
-        from {
-            background-position: 0 0, 0 0, 0 0;
-        }
-        to {
-            background-position: 36.77px 0, 0 0, 0 0;
-        }
     }
 
     /* while it changes size, what is past its edge is not shown */
