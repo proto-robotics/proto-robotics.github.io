@@ -2949,7 +2949,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     Tile.title = 'Drag a note out'
                     const Card = el('span', 'note-tile')
                     Card.append(el('span', 'note-tile__bar'), el('span', 'note-tile__text'))
-                    Card.lastChild.textContent = 'Write a note, then drag its edge to a block'
+                    Card.lastChild.textContent = 'Write a note, then drag its link to a block'
                     Tile.append(Card)
                     Tile.addEventListener('click', () => {
                         if (Tile.draggedOut) {

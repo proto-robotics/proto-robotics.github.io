@@ -1404,13 +1404,50 @@
     /* a bar down a note's left side: grab it to link the note to a block
        (notes.js sizes it, and moves the note's words right of it) */
     .protoNoteBar {
-        fill: #e2b32b;
-        cursor: crosshair;
+        cursor: grab;
         touch-action: none;
     }
 
-    .protoNoteBar:hover {
+    .protoNoteBar__back {
+        fill: #e2b32b;
+    }
+
+    .protoNoteBar:hover .protoNoteBar__back {
         fill: #c99a16;
+    }
+
+    /* the link handle on it, as the one dragged to a block (white, the
+       link line's blue), breathing a little to say it can be pulled */
+    .protoNoteBar__dot {
+        fill: #fff;
+        stroke: #6395cf;
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: note-bar-breathe 1.4s ease-in-out infinite alternate;
+    }
+
+    .protoNoteBar:hover .protoNoteBar__dot {
+        animation: none;
+        scale: 1.15;
+    }
+
+    @keyframes note-bar-breathe {
+        to {
+            scale: 1.12;
+        }
+    }
+
+    .protoNoteBar__icon {
+        fill: none;
+        stroke: #6395cf;
+        stroke-width: 3;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        pointer-events: none;
+    }
+
+    .protoNoteBar__grip {
+        fill: rgba(255, 255, 255, 0.75);
     }
 
     .protoNoteHandle {

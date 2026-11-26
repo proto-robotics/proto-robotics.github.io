@@ -317,7 +317,7 @@ export const addNote = (workspace) => {
             view.top + (view.height - size.height) / 2,
         ),
     )
-    note.setPlaceholderText?.('Write a note, then drag its edge to a block')
+    note.setPlaceholderText?.('Write a note, then drag its link to a block')
     return note
 }
 
@@ -779,21 +779,57 @@ export const startNotes = (workspace, onChange) => {
     }
     // (var: draw, above, calls it)
     var placeBars = () => {
+        const unit = 1 / workspace.scale
         for (const note of notes()) {
             const root = note.getSvgRoot()
             let bar = bars.get(note.id)
             if (!bar || bar.parentNode !== root) {
-                bar = svg('rect', { class: 'protoNoteBar', x: 0, y: TOP_BAR }, root)
+                // the bar, the link handle on it (as the one that is dragged),
+                // with a link in it, and grip dots over and under it
+                bar = svg('g', { class: 'protoNoteBar' }, root)
+                svg('title', {}, bar).textContent = 'Drag to a block to link this note'
+                svg('rect', { class: 'protoNoteBar__back', x: 0 }, bar)
+                for (let i = 0; i < 6; i++) svg('circle', { class: 'protoNoteBar__grip' }, bar)
+                svg('circle', { class: 'protoNoteBar__dot' }, bar)
+                const icon = svg('g', { class: 'protoNoteBar__icon' }, bar)
+                svg('path', { d: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71' }, icon)
+                svg('path', { d: 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' }, icon)
                 bar.addEventListener('pointerdown', (event) => grabBar(event, note))
                 bars.set(note.id, bar)
             }
             // just over the note's text box (under its resize corner)
             const text = root.querySelector(':scope > .blocklyCommentForeignObject')
             if (text && bar.previousSibling !== text) text.after(bar)
-            bar.setAttribute('height', Math.max(0, note.getSize().height - TOP_BAR))
-            // the same width on screen at any zoom, and the words right of it
-            const width = BAR_PX / workspace.scale
-            bar.setAttribute('width', width)
+            // the same size on screen at any zoom, and the words right of it
+            const width = BAR_PX * unit
+            const height = Math.max(0, note.getSize().height - TOP_BAR)
+            const back = bar.querySelector('.protoNoteBar__back')
+            back.setAttribute('y', TOP_BAR)
+            back.setAttribute('width', width)
+            back.setAttribute('height', height)
+            const cx = width / 2
+            const cy = TOP_BAR + height / 2
+            const roomy = height > 34 * unit
+            const dot = bar.querySelector('.protoNoteBar__dot')
+            dot.setAttribute('cx', cx)
+            dot.setAttribute('cy', cy)
+            dot.setAttribute('r', 8 * unit)
+            dot.setAttribute('stroke-width', 2.5 * unit)
+            dot.style.display = roomy ? '' : 'none'
+            const icon = bar.querySelector('.protoNoteBar__icon')
+            const size = 10 * unit
+            icon.setAttribute('transform', `translate(${cx - size / 2} ${cy - size / 2}) scale(${size / 24})`)
+            icon.style.display = roomy ? '' : 'none'
+            // three dots over the handle and three under, where there is room
+            const grips = bar.querySelectorAll('.protoNoteBar__grip')
+            grips.forEach((grip, i) => {
+                const step = (i % 3) + 1
+                const y = cy + (i < 3 ? -1 : 1) * (8 + 7 * step) * unit
+                grip.setAttribute('cx', cx)
+                grip.setAttribute('cy', y)
+                grip.setAttribute('r', 1.6 * unit)
+                grip.style.display = y > TOP_BAR + 3 * unit && y < TOP_BAR + height - 3 * unit ? '' : 'none'
+            })
             const words = root.querySelector('textarea')
             if (words) words.style.paddingLeft = `${width + 6}px`
         }
