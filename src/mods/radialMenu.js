@@ -2878,7 +2878,24 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         fillColumn()
         greyColumn()
         fitColumn()
+        glowColumn()
     })
+
+    /**
+     * The glow round the column's inside edge (styles.css): down its
+     * length, each category's colour beside it.
+     */
+    const glowColumn = () => {
+        const height = Column.scrollHeight
+        if (!height) return
+        const stops = [...Column.children]
+            .filter((Button) => Button.dataset.tab)
+            .map((Button) => {
+                const middle = ((Button.offsetTop + Button.offsetHeight / 2) / height) * 100
+                return `${Button.style.getPropertyValue('--colour')} ${middle.toFixed(1)}%`
+            })
+        if (stops.length) Column.style.setProperty('--edge-colours', `linear-gradient(180deg, ${stops.join(', ')})`)
+    }
 
     /** Zooms the column out just enough that all of it fits the canvas. */
     const fitColumn = () => {

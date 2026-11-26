@@ -3171,6 +3171,28 @@
         display: flex;
     }
 
+    /* a soft glow round its inside edge, in each category's colour beside
+       it (radialMenu.js glowColumn): the colours, shown only near the edge */
+    .canvas-categories::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: var(--edge-colours, none);
+        opacity: 0.55;
+        -webkit-mask:
+            linear-gradient(90deg, #000, transparent 9px, transparent calc(100% - 9px), #000),
+            linear-gradient(180deg, #000, transparent 9px, transparent calc(100% - 9px), #000);
+        mask:
+            linear-gradient(90deg, #000, transparent 9px, transparent calc(100% - 9px), #000),
+            linear-gradient(180deg, #000, transparent 9px, transparent calc(100% - 9px), #000);
+    }
+
+    .canvas-categories > .canvas-category {
+        position: relative;
+    }
+
     /* a finger on the column swipes through the categories, not the page */
     .canvas-categories {
         touch-action: none;
