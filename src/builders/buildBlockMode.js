@@ -233,6 +233,7 @@ export default (
         issues?.show(
             found.map(({ block, ...issue }) => ({
                 ...issue,
+                blockId: block?.id,
                 onClick: block
                     ? () => showBlock(block)
                     : devices && (() => devices.show()),
@@ -344,6 +345,7 @@ export default (
                         startRadialMenu(blocklyInstance.workspace, CanvasWrap, {
                             openDevices: () => devices?.show(),
                             multiselect: () => blocklyInstance.multiselect,
+                            revealIssues: (blockId) => issues?.reveal(blockId) ?? [],
                         }),
                     )
                     // notes: the edge handle, links to blocks, their lines

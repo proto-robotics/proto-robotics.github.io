@@ -410,8 +410,10 @@ export const openRingMenu = (Anchor, items) => {
  * Starts the block wheel on a workspace.
  * @param {Blockly.WorkspaceSvg} workspace
  * @param {HTMLElement} Canvas The element around the canvas (positioned).
- * @param {{openDevices?: () => void, multiselect?: () => object}} [hooks]
- *     The editor's Devices pop-up and its multiselect plugin.
+ * @param {{openDevices?: () => void, multiselect?: () => object,
+ *     revealIssues?: (blockId: string) => HTMLElement[]}} [hooks]
+ *     The editor's Devices pop-up, its multiselect plugin, and the Issues
+ *     drawer opened at a block's issues (their rows).
  * @returns {() => void} Stops it.
  */
 export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
@@ -2114,6 +2116,39 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             if (!Blockly.WidgetDiv.isVisible()) dropFieldAdd()
         }, 150)
     }
+    // A block's warning sign opens the Issues drawer at that block's
+    // issues, with a pointer to them that fades, in place of Blockly's
+    // yellow bubble.
+    const onWarningDown = (event) => {
+        if (!isOn() || event.button !== 0) return
+        const sign = event.target.closest?.('.blocklyWarningIcon')
+        if (!sign || !Canvas.contains(sign)) return
+        event.preventDefault()
+        event.stopPropagation()
+        const block = workspace.getBlockById(sign.closest('[data-id]')?.dataset.id)
+        if (!block) return
+        close()
+        const rows = hooks.revealIssues?.(block.id) ?? []
+        if (!rows.length) return
+        // after the drawer has slid open
+        setTimeout(() => pointAt(rows), 380)
+    }
+    const pointAt = (rows) => {
+        document.querySelectorAll('.issue-pointer').forEach((old) => old.remove())
+        for (const Row of rows) {
+            Row.classList.remove('verify-issue--flash')
+            void Row.offsetWidth // (restart the flash)
+            Row.classList.add('verify-issue--flash')
+        }
+        const first = rows[0].getBoundingClientRect()
+        const Pointer = el('div', 'issue-pointer')
+        Pointer.textContent = 'This block'
+        Pointer.style.left = `${first.left - 10}px`
+        Pointer.style.top = `${first.top + Math.min(first.height, 40) / 2}px`
+        Pointer.addEventListener('animationend', () => Pointer.remove())
+        document.body.append(Pointer)
+    }
+    document.addEventListener('pointerdown', onWarningDown, true)
     document.addEventListener('pointerdown', onFieldDown, true)
     document.addEventListener('pointerup', onFieldUp, true)
 
@@ -2478,6 +2513,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerdown', onPress, true)
         document.removeEventListener('pointerdown', onNoteDown, true)
         document.removeEventListener('pointerdown', onFieldDown, true)
+        document.removeEventListener('pointerdown', onWarningDown, true)
         document.removeEventListener('pointerup', onFieldUp, true)
         dropFieldAdd()
         for (const type of ['pointerdown', 'pointerup', 'mousedown', 'contextmenu']) {

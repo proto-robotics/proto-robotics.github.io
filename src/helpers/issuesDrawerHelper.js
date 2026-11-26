@@ -7,7 +7,7 @@
 
 import { button, on, tag } from 'ellipsi'
 
-import { createDrawer } from './drawerHelper'
+import { createDrawer, openDrawer } from './drawerHelper'
 
 /** How many issues the list shows before "N more issues". */
 const SHOWN = 5
@@ -97,16 +97,41 @@ export const createIssuesDrawer = () => {
             ? `${issue.where}: ${issue.message}`
             : issue.message
         const className = `verify-issue verify-issue-${severityOf(issue.severity)}`
-        return issue.onClick
+        const Item = issue.onClick
             ? button(
                   { type: 'button', class: `${className} verify-issue-link` },
                   text,
                   on('click', issue.onClick),
               )
             : tag('div', { class: className }, text)
+        if (issue.blockId) {
+            Item.dataset.blockId = issue.blockId
+        }
+        return Item
+    }
+
+    /** The issues last shown, so one block's can be brought to the top. */
+    let shown = []
+
+    /**
+     * Opens the drawer with one block's issues first in the list.
+     * @param {string} blockId
+     * @returns {HTMLElement[]} Their rows, or none when it has none.
+     */
+    const reveal = (blockId) => {
+        const own = shown.filter((issue) => issue.blockId === blockId)
+        if (!own.length) {
+            return []
+        }
+        show([...own, ...shown.filter((issue) => issue.blockId !== blockId)])
+        openDrawer(drawer)
+        return [...List.querySelectorAll('[data-block-id]')].filter(
+            (Item) => Item.dataset.blockId === blockId,
+        )
     }
 
     const show = (issues = []) => {
+        shown = issues
         List.replaceChildren(...issues.slice(0, SHOWN).map(item))
         if (issues.length > SHOWN) {
             const more = issues.length - SHOWN
@@ -138,5 +163,5 @@ export const createIssuesDrawer = () => {
         List.replaceChildren()
     }
 
-    return { drawer, tab, show, checking }
+    return { drawer, tab, show, checking, reveal }
 }
