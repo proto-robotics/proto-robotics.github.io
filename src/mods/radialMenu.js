@@ -2829,13 +2829,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                           .filter((block) => !block.isShadow())
                           .map((block) => socketAt(block, press))
                           .find(Boolean)
-            // anywhere else on the empty canvas: a free spot where it was
-            // clicked (the placeholder's top left at the click, a little up)
-            const at = Blockly.utils.svgMath.screenToWsCoordinates(
-                workspace,
-                new Blockly.utils.Coordinate(press.x, press.y),
-            )
-            slotMenu(socket ?? near ?? { side: 'free', at: { x: at.x - 12, y: at.y - 12 } })
+            // (anywhere else on the empty canvas a hold adds a block, not a
+            // click: see holdToAdd)
+            const slot = socket ?? near
+            if (slot) slotMenu(slot)
         } else if (event.targetType === 'block') {
             let block = workspace.getBlockById(event.blockId)
             while (block?.isShadow()) {
@@ -2854,6 +2851,59 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
     }
     workspace.addChangeListener(onClick)
+
+    // A press held still on the empty canvas: a ring fills round the
+    // pointer, and when it is full the Add Block placeholder appears there
+    // and the block panel opens. Moving (a drag of the canvas) or letting
+    // go first stops it. Over or under a block, in a mouth or a socket, a
+    // click does that already, so a hold there does nothing more.
+    const HOLD_MS = 550
+    let hold = null
+    const dropHold = () => {
+        if (!hold) return
+        clearTimeout(hold.timer)
+        hold.Ring.remove()
+        document.removeEventListener('pointermove', hold.onMove, true)
+        document.removeEventListener('pointerup', dropHold, true)
+        document.removeEventListener('pointercancel', dropHold, true)
+        hold = null
+    }
+    const holdToAdd = (down) => {
+        if (!isOn() || SelectBar || down.button !== 0) return
+        // the empty canvas only (its background), not a block or a note
+        if (!down.target.closest?.('.blocklyMainBackground')) return
+        const point = { x: down.clientX, y: down.clientY }
+        if (slotAt(point)) return
+        dropHold()
+        const { x, y } = local(point)
+        const Ring = el('div', 'hold-ring')
+        Ring.innerHTML =
+            '<svg viewBox="0 0 40 40" aria-hidden="true"><circle class="hold-ring__track" cx="20" cy="20" r="16"/>' +
+            '<circle class="hold-ring__fill" cx="20" cy="20" r="16"/></svg>'
+        Ring.style.left = `${x}px`
+        Ring.style.top = `${y}px`
+        Ring.style.setProperty('--hold-ms', `${HOLD_MS}ms`)
+        Canvas.append(Ring)
+        const onMove = (move) => {
+            if (Math.hypot(move.clientX - point.x, move.clientY - point.y) > 6) dropHold()
+        }
+        const timer = setTimeout(() => {
+            dropHold()
+            press = point
+            anchor = point
+            const at = Blockly.utils.svgMath.screenToWsCoordinates(
+                workspace,
+                new Blockly.utils.Coordinate(point.x, point.y),
+            )
+            // the placeholder's top left at the press, a little up and left
+            slotMenu({ side: 'free', at: { x: at.x - 12, y: at.y - 12 } })
+        }, HOLD_MS)
+        hold = { timer, Ring, onMove }
+        document.addEventListener('pointermove', onMove, true)
+        document.addEventListener('pointerup', dropHold, true)
+        document.addEventListener('pointercancel', dropHold, true)
+    }
+    Canvas.addEventListener('pointerdown', holdToAdd, true)
 
     // the wheel is laid out for the canvas's size
     const onResize = () => {
@@ -2878,6 +2928,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         workspace.removeChangeListener(sweepPlaceholders)
         window.removeEventListener('pagehide', dropGhost)
         document.removeEventListener('pointerdown', onPress, true)
+        Canvas.removeEventListener('pointerdown', holdToAdd, true)
+        dropHold()
         document.removeEventListener('pointerdown', onNoteDown, true)
         document.removeEventListener('pointerdown', onFieldDown, true)
         document.removeEventListener('pointerdown', onWarningDown, true)

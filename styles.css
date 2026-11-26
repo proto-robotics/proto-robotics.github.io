@@ -3529,6 +3529,45 @@
         font-weight: 700;
     }
 
+    /* a hold on the empty canvas: a ring that fills, then Add Block */
+    .hold-ring {
+        position: absolute;
+        z-index: 46;
+        width: 44px;
+        height: 44px;
+        translate: -50% -50%;
+        pointer-events: none;
+        animation: wheel-fade 120ms ease-out;
+    }
+
+    .hold-ring svg {
+        width: 100%;
+        height: 100%;
+        rotate: -90deg;
+    }
+
+    .hold-ring__track {
+        fill: rgba(255, 255, 255, 0.85);
+        stroke: rgba(52, 178, 125, 0.25);
+        stroke-width: 4;
+    }
+
+    .hold-ring__fill {
+        fill: none;
+        stroke: #34b27d;
+        stroke-width: 4;
+        stroke-linecap: round;
+        stroke-dasharray: 100.53;
+        stroke-dashoffset: 100.53;
+        animation: hold-fill var(--hold-ms, 550ms) linear forwards;
+    }
+
+    @keyframes hold-fill {
+        to {
+            stroke-dashoffset: 0;
+        }
+    }
+
     /* Add Block by a number being typed: a block in its slot instead */
     /* the round placeholder block itself, as the button */
     .block-canvas-wrap .field-add-button {
