@@ -549,10 +549,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     let anchor = { x: 0, y: 0 }
     /** The button that opened the menu, if one did (a press on it closes it). */
     let openedBy = null
-    /** The press closed a menu: its click on the canvas opens nothing. */
-    let closedByPress = false
     // Nothing outside the menu is covered: a press anywhere else closes it
-    // and goes on to what it was on (a press inside keeps it).
+    // and goes on to what it was on, so its click still does what it does
+    // there (a block's ring, a slot's Add Block); a press inside keeps it.
     const onPress = (event) => {
         const inside = [Menu, SelectBar, gridOpen() ? Column : null].some((Part) =>
             Part?.contains(event.target),
@@ -560,11 +559,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (inside) {
             return
         }
-        // (only a press on the canvas itself goes on to a Blockly click)
-        closedByPress =
-            Boolean(Menu) &&
-            Canvas.contains(event.target) &&
-            !event.target.closest?.('.canvas-ring-button')
         if (Canvas.contains(event.target)) {
             press = { x: event.clientX, y: event.clientY }
         }
@@ -2134,11 +2128,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4) {
             return // dragged
         }
-        // the press that closed a menu only closes it
-        if (closedByPress) {
-            closedByPress = false
-            return
-        }
         const note = workspace
             .getTopComments(false)
             .find((comment) => comment.getSvgRoot() === down.on)
@@ -2625,11 +2614,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     // a click (Blockly's: a press that did not drag)
     const onClick = (event) => {
         if (!isOn() || SelectBar || event.type !== Blockly.Events.CLICK) {
-            return
-        }
-        // the press that closed a menu only closes it
-        if (closedByPress) {
-            closedByPress = false
             return
         }
         anchor = press
