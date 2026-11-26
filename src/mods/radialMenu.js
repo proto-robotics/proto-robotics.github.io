@@ -672,6 +672,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             return Picture
         })
     const onKey = (event) => {
+        if (event.key === 'Escape' && SelectBar && !Menu) {
+            stopSelecting()
+            return
+        }
         if (!Menu) {
             return
         }
@@ -1794,15 +1798,85 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     const stopSelecting = () => {
         if (!SelectBar) return
+        const bar = SelectBar
         Canvas.removeEventListener('pointerup', SelectBar.refreshLater, true)
+        document.removeEventListener('pointerdown', SelectBar.dragPicks, true)
         SelectBar.remove()
         SelectBar = null
         workspace.removeChangeListener(refreshSelectBar)
         const controls = hooks.multiselect?.()?.controls_
+        // let go of every pick first, so none stays lit, or is picked still
+        // the next time (whether the mode is still on or not: a press on
+        // the bar takes the focus off the canvas, and the plugin ends the
+        // mode then by itself)
+        bar.putBack?.()
+        if (controls) unpickAll(controls)
         if (controls?.enabled) {
             controls.enabled = false
             controls.disableMultiselect(true)
         }
+        // (the plugin does not always take its highlight off)
+        for (const block of workspace.getAllBlocks(false)) {
+            if (block !== Blockly.getSelected()) block.pathObject?.updateSelected?.(false)
+        }
+    }
+
+    /** Takes every block (and note) out of the selection. */
+    const unpickAll = (controls) => {
+        const multiselect = hooks.multiselect?.()
+        for (const id of [...(multiselect?.dragSelection_ ?? [])]) {
+            const item = workspace.getBlockById(id) ?? workspace.getCommentById(id)
+            if (item) controls.updateDraggables_(item)
+        }
+        Blockly.getFocusManager().focusTree(workspace)
+    }
+
+    /**
+     * In select mode a press on a block only picks it (clickModes.js keeps
+     * the drag from Blockly). A press on a picked block that moves drags
+     * all the picked blocks along with the pointer, as one undo step, and
+     * the picks stay (a block picked in the middle of a stack comes out of
+     * it with the blocks under it, as a drag would take it).
+     */
+    const dragPicks = (down) => {
+        if (!SelectBar || down.button !== 0) return
+        const picked = hooks.multiselect?.()?.dragSelection_
+        let node = down.target.closest?.('.blocklyBlockCanvas [data-id]')
+        while (node && !picked?.has(node.dataset.id)) {
+            node = node.parentElement?.closest('[data-id]')
+        }
+        if (!node) return
+        let last = { x: down.clientX, y: down.clientY }
+        let moving = false
+        let group = null
+        const onMove = (move) => {
+            if (!moving) {
+                if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 6) return
+                moving = true
+                Blockly.Events.setGroup(true)
+                group = Blockly.Events.getGroup()
+                for (const block of selectionTops()) {
+                    if (block.getParent()) block.unplug(false)
+                }
+            }
+            Blockly.Events.setGroup(group)
+            const scale = workspace.scale
+            const dx = (move.clientX - last.x) / scale
+            const dy = (move.clientY - last.y) / scale
+            last = { x: move.clientX, y: move.clientY }
+            for (const block of selectionTops()) block.moveBy(dx, dy)
+            Blockly.Events.setGroup(false)
+        }
+        const stop = () => {
+            document.removeEventListener('pointermove', onMove, true)
+            document.removeEventListener('pointerup', stop, true)
+            if (moving) {
+                Blockly.Events.setGroup(false)
+                setTimeout(refreshSelectBar, 0)
+            }
+        }
+        document.addEventListener('pointermove', onMove, true)
+        document.addEventListener('pointerup', stop, true)
     }
     /**
      * Select mode: a tap on a block picks it or lets it go, a drag on the
@@ -1819,11 +1893,27 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         stopSelecting()
         controls.enabled = true
         controls.enableMultiselect(true)
+        // A box picks what is in it and lets go of nothing: the box tool
+        // does not know of picks made by a tap (or the block Select began
+        // on), takes them for new when the box passes over, and the plugin
+        // would then toggle them off.
+        controls.dragSelect_?.setSettings?.({ multiSelectToggling: false })
+        const update = controls.updateDraggables_
+        let boxing = false
+        controls.dragSelect_?.subscribe?.('dragstart', () => (boxing = true))
+        controls.dragSelect_?.subscribe?.('callback', () => (boxing = false))
+        controls.updateDraggables_ = function (item) {
+            if (boxing && item && hooks.multiselect?.()?.dragSelection_?.has(item.id)) return
+            return update.call(this, item)
+        }
         if (first) {
             controls.updateDraggables_(first)
         }
         SelectBar = el('div', 'select-bar')
         SelectBar.setAttribute('role', 'toolbar')
+        SelectBar.putBack = () => {
+            controls.updateDraggables_ = update
+        }
         SelectBar.append(
             el('span', 'select-bar__hint', lucide('select', 18)),
             el('span', 'select-bar__count'),
@@ -1852,25 +1942,31 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             false,
         )
         action('clipboard', 'Copy to Clipboard', () => {
-            if (copyToClipboard(workspace, selectionTops())) {
+            const kept = selectionTops()
+            if (copyToClipboard(workspace, kept)) {
                 showToast('success', 'On the clipboard', 'Find it under Clipboard on the left.')
                 greyColumn()
             }
             stopSelecting()
         })
         action('trash', 'Delete', () => {
+            const doomed = selectionTops()
+            stopSelecting()
+            // one undo step for all of them (checkAndDelete would make a
+            // step of each)
             Blockly.Events.setGroup(true)
             try {
-                for (const block of selectionTops()) {
-                    if (!block.isDisposed()) block.checkAndDelete()
+                for (const block of doomed) {
+                    if (!block.isDisposed()) block.dispose(true, true)
                 }
             } finally {
                 Blockly.Events.setGroup(false)
             }
-            stopSelecting()
         })
         action('x', 'Done', stopSelecting, false)
         Canvas.append(SelectBar)
+        SelectBar.dragPicks = dragPicks
+        document.addEventListener('pointerdown', dragPicks, true)
         workspace.addChangeListener(refreshSelectBar)
         // a box drawn by the plugin picks blocks without a Blockly event
         SelectBar.refreshLater = () => setTimeout(refreshSelectBar, 50)
@@ -2306,6 +2402,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      */
     const blockGrid = (tabs, pick, start, forSlot = false) => {
         close({ keep: true })
+        stopSelecting()
         greyColumn(tabs, forSlot)
         const box = Canvas.getBoundingClientRect()
         const column = Column.getBoundingClientRect()
