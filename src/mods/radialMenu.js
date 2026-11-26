@@ -951,7 +951,12 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const { x, y } = local(anchor)
         const placeRing = (reach) => {
             const box = Canvas.getBoundingClientRect()
-            const left = Math.min(Math.max(x, reach), box.width - reach)
+            let left = Math.min(Math.max(x, reach), box.width - reach)
+            // right of the categories down the left, where it would reach them
+            const column = Column?.getBoundingClientRect()
+            if (column?.width && Math.abs(y - (column.top + column.height / 2 - box.top)) < column.height / 2 + reach) {
+                left = Math.min(Math.max(left, column.right - box.left + 8 + reach), box.width - reach)
+            }
             // clear of the buttons in the corners too: below Add Block and
             // Devices, above Tidy Up and View, when it reaches across them
             let low = reach
@@ -1842,9 +1847,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 placeInSlot(block, slot)
                 return
             }
-            press = middleOfCanvas()
-            place(block, null)
-            ripple(press)
+            placeMiddle(block)
         }
         const show = () =>
             ring(
@@ -1876,6 +1879,13 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 { icon: 'x', label: 'Close', act: close },
             )
         show()
+    }
+
+    /** Puts a block in the middle of the canvas on screen. */
+    const placeMiddle = (block) => {
+        press = middleOfCanvas()
+        place(block, null)
+        ripple(press)
     }
 
     /** The middle of the canvas on screen, in the page, a little apart each time. */
@@ -2037,15 +2047,47 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         'below',
         TopLeft,
     )
-    // Devices opens its pop-up, no ring
-    const DevicesButton = el(
-        'button',
-        'canvas-ring-button canvas-devices-button',
-        `<span class="canvas-button-badge">${lucide('cpu', 22)}</span><span>Devices</span>`,
-    )
-    DevicesButton.type = 'button'
-    DevicesButton.addEventListener('click', () => hooks.openDevices?.())
-    TopLeft.append(DevicesButton)
+    // (Devices is the editor's own button, bottom left, as without the menu)
+
+    // The categories in a column down the left, like the toolbox's tabs
+    // without its block list: one opens the block wheel on itself.
+    const Column = el('nav', 'canvas-categories')
+    Column.setAttribute('aria-label', 'Block categories')
+    Canvas.append(Column)
+    const fillColumn = () => {
+        Column.replaceChildren()
+        for (const category of categories()) {
+            const Button = el('button', 'canvas-category')
+            Button.type = 'button'
+            Button.style.setProperty('--colour', category.colour)
+            const icon = categoryLooks[category.name]?.icon
+            if (icon) {
+                const Image = el('img')
+                Image.src = icon
+                Image.alt = ''
+                Button.append(Image)
+            }
+            Button.append(el('span'))
+            Button.lastChild.textContent = category.name
+            Button.addEventListener('click', () => {
+                if (Button.closedMenu) {
+                    Button.closedMenu = false
+                    return
+                }
+                const tabs = tabsFor(null)
+                if (!tabs.some((tab) => tab.name === category.name)) return
+                wheel(tabs, (block) => {
+                    close()
+                    placeMiddle(block)
+                }, { start: category.name })
+                openedBy = Button
+                Button.classList.add('is-open')
+            })
+            Column.append(Button)
+        }
+    }
+    // (the block list is there once the toolbox has drawn it)
+    requestAnimationFrame(fillColumn)
     const ViewButton = canvasButton(
         'canvas-view-button',
         lucide('eye', 24),
@@ -2069,7 +2111,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (!first) return
         const at = first.getRelativeToSurfaceXY()
         // where the first stack should sit, in the canvas element's pixels
-        const want = { x: 24, y: top - canvas.top + 20 }
+        const column = Column.getBoundingClientRect()
+        const want = { x: (column.width ? column.right - canvas.left : 0) + 24, y: top - canvas.top + 20 }
         workspace.scroll(want.x - at.x * scale, want.y - at.y * scale)
     })
     Canvas.append(TidyButton)
@@ -2132,6 +2175,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
         document.removeEventListener('pointerup', onNoteUp, true)
         TopLeft.remove()
+        Column.remove()
         ViewButton.remove()
         TidyButton.remove()
         document.removeEventListener('keydown', onKey)

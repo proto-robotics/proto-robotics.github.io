@@ -2915,7 +2915,6 @@
     body.simplified .blocklyToolbox,
     body.simplified .blocklyFlyout,
     body.simplified .blocklyFlyoutScrollbar,
-    body.simplified .devices-button,
     body.simplified .canvas-corner-buttons,
     body.simplified #toolbox-drawer-tab,
     body.simplified cheatsheet-drawer:not(.open),
@@ -2990,7 +2989,7 @@
         scale: 1.05;
     }
 
-    /* Add Block and Devices, top left: raised, like a game's buttons */
+    /* Add Block, top left: raised, like a game's buttons */
     .canvas-top-left {
         position: absolute;
         top: 14px;
@@ -3044,6 +3043,61 @@
         height: 30px;
     }
 
+    /* the categories down the left, under Add Block and Devices */
+    .canvas-categories {
+        position: absolute;
+        top: 84px;
+        left: 14px;
+        z-index: 44;
+        display: none;
+        flex-direction: column;
+        gap: 2px;
+        /* (Devices sits under it, bottom left) */
+        max-height: calc(100% - 196px);
+        overflow-y: auto;
+        padding: 6px 4px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.94);
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.12), 0 6px 16px rgba(33, 36, 44, 0.12);
+        scrollbar-width: none;
+    }
+
+    body.simplified .canvas-categories {
+        display: flex;
+    }
+
+    .canvas-categories .canvas-category {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        width: 72px;
+        padding: 6px 2px;
+        border: none;
+        border-radius: 10px;
+        background: none;
+        box-shadow: none;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .canvas-categories .canvas-category img {
+        width: 30px;
+        height: 30px;
+        transition: scale 100ms ease;
+    }
+
+    .canvas-categories .canvas-category:hover,
+    .canvas-categories .canvas-category.is-open {
+        background: color-mix(in srgb, var(--colour) 16%, #fff);
+    }
+
+    .canvas-categories .canvas-category:hover img {
+        scale: 1.1;
+    }
+
     .canvas-add-button {
         background: linear-gradient(#45c993, #2fa772);
         box-shadow: 0 5px 0 #1f7d55, 0 8px 16px rgba(33, 36, 44, 0.22);
@@ -3052,15 +3106,6 @@
     .canvas-add-button:active,
     .canvas-add-button.is-open {
         box-shadow: 0 2px 0 #1f7d55, 0 4px 10px rgba(33, 36, 44, 0.2);
-    }
-
-    .canvas-devices-button {
-        background: linear-gradient(#6b9af0, #4c7fd9);
-        box-shadow: 0 5px 0 #355fae, 0 8px 16px rgba(33, 36, 44, 0.22);
-    }
-
-    .canvas-devices-button:active {
-        box-shadow: 0 2px 0 #355fae, 0 4px 10px rgba(33, 36, 44, 0.2);
     }
 
     .canvas-tidy-button {
