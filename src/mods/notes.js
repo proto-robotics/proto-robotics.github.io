@@ -447,6 +447,7 @@ export const startNotes = (workspace, onChange) => {
     const shown = new Map()
     let slideFrame = 0
     const draw = () => {
+        placeBars?.()
         lines.replaceChildren()
         linesOver.replaceChildren()
         let dropped = false
@@ -706,7 +707,7 @@ export const startNotes = (workspace, onChange) => {
         event.preventDefault()
         handle.setPointerCapture(event.pointerId)
         const { note, snap } = hover
-        linking = { note, side: snap.side, t: snap.t, target: null }
+        linking = { note, side: snap.side, t: snap.t, target: null, from: { x: event.clientX, y: event.clientY }, moved: false }
         draft.setAttribute('x1', snap.x)
         draft.setAttribute('y1', snap.y)
         draft.setAttribute('x2', snap.x)
@@ -723,17 +724,22 @@ export const startNotes = (workspace, onChange) => {
         handle.setAttribute('cx', p.x)
         handle.setAttribute('cy', p.y)
         setTarget(blockAt(p))
+        if (Math.hypot(event.clientX - linking.from.x, event.clientY - linking.from.y) > 6) linking.moved = true
     }
     const onHandleUp = (event) => {
         if (!linking) {
             return
         }
-        const { note, side, t, target } = linking
+        const { note, side, t, target, moved } = linking
         setTarget(null)
         linking = null
         draft.style.display = 'none'
         handle.style.display = 'none'
         handle.releasePointerCapture?.(event.pointerId)
+        // a press let go where it began (a tap on the bar) changes nothing
+        if (!moved) {
+            return
+        }
         if (target) {
             links.set(note.id, { block: target.id, side, t })
         } else {
@@ -746,6 +752,58 @@ export const startNotes = (workspace, onChange) => {
     handle.addEventListener('pointermove', onHandleMove)
     handle.addEventListener('pointerup', onHandleUp)
     handle.addEventListener('pointercancel', onHandleUp)
+
+    // ---- a bar down each note's left side: a press on it starts a link
+    // from there (a touch screen has no hover to bring the edge handle)
+    /** The bar's width on screen (for a finger), and the note's top bar it starts under. */
+    const BAR_PX = 22
+    const TOP_BAR = 24
+    const bars = new Map()
+    const grabBar = (event, note) => {
+        if (event.button !== 0) return
+        // (not the note's own drag, nor its ring)
+        event.stopPropagation()
+        event.preventDefault()
+        const rect = noteRect(note)
+        const p = toWorkspace(event)
+        // the snap point down the left side nearest the press
+        const t = SNAP_FRACTIONS.reduce((best, each) =>
+            Math.abs(rect.y + rect.h * each - p.y) < Math.abs(rect.y + rect.h * best - p.y) ? each : best,
+        )
+        const snap = { side: 'left', t, ...pointOn(rect, 'left', t) }
+        hover = { note, snap }
+        handle.setAttribute('cx', snap.x)
+        handle.setAttribute('cy', snap.y)
+        handle.style.display = ''
+        onHandleDown(event)
+    }
+    // (var: draw, above, calls it)
+    var placeBars = () => {
+        for (const note of notes()) {
+            const root = note.getSvgRoot()
+            let bar = bars.get(note.id)
+            if (!bar || bar.parentNode !== root) {
+                bar = svg('rect', { class: 'protoNoteBar', x: 0, y: TOP_BAR }, root)
+                bar.addEventListener('pointerdown', (event) => grabBar(event, note))
+                bars.set(note.id, bar)
+            }
+            // just over the note's text box (under its resize corner)
+            const text = root.querySelector(':scope > .blocklyCommentForeignObject')
+            if (text && bar.previousSibling !== text) text.after(bar)
+            bar.setAttribute('height', Math.max(0, note.getSize().height - TOP_BAR))
+            // the same width on screen at any zoom, and the words right of it
+            const width = BAR_PX / workspace.scale
+            bar.setAttribute('width', width)
+            const words = root.querySelector('textarea')
+            if (words) words.style.paddingLeft = `${width + 6}px`
+        }
+        for (const [id, bar] of bars) {
+            if (!workspace.getCommentById(id)) {
+                bar.remove()
+                bars.delete(id)
+            }
+        }
+    }
 
     // ---- keeping the lines on things as they move
     const parent = workspace.getParentSvg()

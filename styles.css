@@ -1401,6 +1401,18 @@
     }
 
     /* the handle on a note's edge, at the snap point nearest the pointer */
+    /* a bar down a note's left side: grab it to link the note to a block
+       (notes.js sizes it, and moves the note's words right of it) */
+    .protoNoteBar {
+        fill: #e2b32b;
+        cursor: crosshair;
+        touch-action: none;
+    }
+
+    .protoNoteBar:hover {
+        fill: #c99a16;
+    }
+
     .protoNoteHandle {
         fill: #fff;
         stroke: #6395cf;
@@ -3597,6 +3609,25 @@
     .number-pad .number-pad__own:active {
         transform: translateY(1px);
         box-shadow: none;
+    }
+
+    /* a stack lying on another (radialMenu.js): both pulse red, and the
+       one on top lets the one under it show through */
+    .proto-overlap {
+        animation: overlap-pulse 900ms ease-in-out infinite alternate;
+    }
+
+    .proto-overlap-top {
+        opacity: 0.6;
+    }
+
+    @keyframes overlap-pulse {
+        from {
+            filter: drop-shadow(0 0 0 rgba(229, 72, 77, 0));
+        }
+        to {
+            filter: drop-shadow(0 0 3px #e5484d) drop-shadow(0 0 6px rgba(229, 72, 77, 0.7));
+        }
     }
 
     /* a clipboard stack's x, in its tile's top right corner */

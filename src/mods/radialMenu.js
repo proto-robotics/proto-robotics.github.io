@@ -2494,7 +2494,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     // corner. Blockly reports no click for a note, so the page's own
     // presses are watched.
     const NOT_FOR_RING =
-        'textarea, .blocklyDeleteIcon, .blocklyFoldoutIcon, .blocklyResizeHandle'
+        'textarea, .blocklyDeleteIcon, .blocklyFoldoutIcon, .blocklyResizeHandle, .protoNoteBar'
     let noteDown = null
     const onNoteDown = (event) => {
         const on = event.target.closest?.('.blocklyComment')
@@ -2700,6 +2700,55 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     // a click on a block: what can be done to it
     const blockMenu = (block) =>
         ring(blockChanges(block), { icon: 'x', label: 'Close', act: close }, { scale: 0.6 })
+
+    // ---- stacks lying on each other ----
+    // A stack dropped over another hides it: both pulse red, and the one on
+    // top lets the one under it show through, until one is moved off.
+    // (Checked after each change, not during a drag: Blockly's own
+    // snapping shows there.)
+    let overlapTimer = 0
+    const markOverlaps = () => {
+        overlapTimer = 0
+        const tops = workspace
+            .getTopBlocks(false)
+            .filter((block) => !block.isDisposed() && block !== Ghost && block.getSvgRoot()?.isConnected)
+        const rects = tops.map((block) => block.getBoundingRectangle())
+        const over = new Set()
+        const under = new Set()
+        if (isOn()) {
+            // (a few units of touching is not lying on: stacks side by side)
+            const GAP = 4
+            for (let i = 0; i < tops.length; i++) {
+                for (let j = i + 1; j < tops.length; j++) {
+                    const a = rects[i]
+                    const b = rects[j]
+                    const meet =
+                        a.left + GAP < b.right && b.left + GAP < a.right && a.top + GAP < b.bottom && b.top + GAP < a.bottom
+                    if (!meet) continue
+                    // the later one in the canvas is drawn on top
+                    const [low, high] =
+                        tops[i].getSvgRoot().compareDocumentPosition(tops[j].getSvgRoot()) &
+                        Node.DOCUMENT_POSITION_FOLLOWING
+                            ? [tops[i], tops[j]]
+                            : [tops[j], tops[i]]
+                    under.add(low)
+                    over.add(high)
+                }
+            }
+        }
+        for (const block of tops) {
+            const root = block.getSvgRoot()
+            root.classList.toggle('proto-overlap', over.has(block) || under.has(block))
+            root.classList.toggle('proto-overlap-top', over.has(block))
+        }
+    }
+    const onOverlapChange = (event) => {
+        if (event.isUiEvent && event.type !== Blockly.Events.BLOCK_DRAG) return
+        if (workspace.isDragging?.()) return
+        clearTimeout(overlapTimer)
+        overlapTimer = setTimeout(markOverlaps, 80)
+    }
+    workspace.addChangeListener(onOverlapChange)
 
     // ---- the buttons on the canvas: Add Block, top left; View, bottom right ----
 
@@ -3347,6 +3396,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerdown', onFieldDown, true)
         document.removeEventListener('pointerdown', onWarningDown, true)
         document.removeEventListener('pointerdown', notePress, true)
+        workspace.removeChangeListener(onOverlapChange)
+        clearTimeout(overlapTimer)
+        workspace.getTopBlocks(false).forEach((block) => block.getSvgRoot()?.classList.remove('proto-overlap', 'proto-overlap-top'))
         document.removeEventListener('pointerup', onFieldUp, true)
         dropFieldAdd()
         setNumberPadKey(null)
