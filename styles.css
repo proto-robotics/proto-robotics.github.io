@@ -3173,8 +3173,9 @@
         display: flex;
     }
 
-    /* a soft glow round its inside edge at its top, in its first three
-       categories' colours (radialMenu.js glowColumn), only near the edge */
+    /* a soft glow round its inside edge at its top and bottom, in its
+       first three and last buttons' colours (radialMenu.js glowColumn),
+       only near the edge */
     .canvas-categories::before {
         content: '';
         position: absolute;

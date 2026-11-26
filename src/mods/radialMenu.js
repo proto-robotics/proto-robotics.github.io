@@ -2883,7 +2883,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /**
      * The glow round the column's inside edge (styles.css): beside its
-     * first three buttons, each one's colour, and none below.
+     * first three buttons and its last, each one's colour, and none
+     * between.
      */
     const glowColumn = () => {
         const height = Column.scrollHeight
@@ -2893,9 +2894,15 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const stops = first.map(
             (Button) => `${Button.style.getPropertyValue('--colour')} ${at(Button.offsetTop + Button.offsetHeight / 2)}`,
         )
-        // gone by the bottom of the last of them
-        const last = first[first.length - 1]
-        stops.push(`transparent ${at(last.offsetTop + last.offsetHeight)}`)
+        // gone by the bottom of the third
+        const third = first[first.length - 1]
+        stops.push(`transparent ${at(third.offsetTop + third.offsetHeight)}`)
+        // and back by the last (Note), to the bottom
+        const last = [...Column.children].filter((Button) => Button.dataset.tab).at(-1)
+        if (last && !first.includes(last)) {
+            const colour = last.style.getPropertyValue('--colour')
+            stops.push(`transparent ${at(last.offsetTop)}`, `${colour} ${at(last.offsetTop + last.offsetHeight / 2)}`)
+        }
         Column.style.setProperty('--edge-colours', `linear-gradient(180deg, ${stops.join(', ')})`)
     }
 
