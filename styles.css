@@ -1403,6 +1403,17 @@
     /* the handle on a note's edge, at the snap point nearest the pointer */
     /* a bar down a note's left side: grab it to link the note to a block
        (notes.js sizes it, and moves the note's words right of it) */
+    /* a note fits its words (notes.js): no corner to drag it bigger,
+       and its box never scrolls */
+    .blocklyComment .blocklyResizeHandle {
+        display: none;
+    }
+
+    .blocklyComment textarea {
+        overflow: hidden;
+        resize: none;
+    }
+
     .protoNoteBar {
         cursor: grab;
         touch-action: none;

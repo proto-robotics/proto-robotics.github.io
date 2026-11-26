@@ -777,6 +777,32 @@ export const startNotes = (workspace, onChange) => {
         handle.style.display = ''
         onHandleDown(event)
     }
+    /** The least room a note keeps for its words, in workspace units. */
+    const MIN_WORDS = 56
+    /** Makes a note as tall as its words (no corner to drag it bigger). */
+    const fitNote = (note) => {
+        if (note.isDeadOrDying() || note.isCollapsed?.()) return
+        const words = note.getSvgRoot().querySelector('textarea')
+        if (!words) return
+        // (its height let go for a moment, to measure all of its words)
+        const was = words.style.height
+        words.style.height = '0px'
+        const needs = Math.max(MIN_WORDS, Math.ceil(words.scrollHeight) + 6)
+        words.style.height = was
+        const size = note.getSize()
+        const height = TOP_BAR + needs
+        if (Math.abs(size.height - height) < 1) return
+        // (no undo step of its own: the typing that made it is the edit)
+        Blockly.Events.disable()
+        try {
+            note.setSize(new Blockly.utils.Size(size.width, height))
+        } finally {
+            Blockly.Events.enable()
+        }
+        placeBars()
+        draw()
+    }
+
     // (var: draw, above, calls it)
     var placeBars = () => {
         const unit = 1 / workspace.scale
@@ -796,6 +822,9 @@ export const startNotes = (workspace, onChange) => {
                 svg('path', { d: 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' }, icon)
                 bar.addEventListener('pointerdown', (event) => grabBar(event, note))
                 bars.set(note.id, bar)
+                // the note grows (and shrinks) to its words as they are typed
+                root.querySelector('textarea')?.addEventListener('input', () => fitNote(note))
+                requestAnimationFrame(() => fitNote(note))
             }
             // just over the note's text box (under its resize corner)
             const text = root.querySelector(':scope > .blocklyCommentForeignObject')
