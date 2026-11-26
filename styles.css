@@ -3161,9 +3161,10 @@
            further when it still does not fit) */
         max-height: calc(100% - 126px);
         padding: 4px 3px;
-        /* square, with the hard grey edge under the top bar's pills */
+        /* square at the top, a little rounded at the bottom, with the hard
+           grey edge under the top bar's pills */
         border: 1px solid #e6e8ec;
-        border-radius: 0;
+        border-radius: 0 0 8px 8px;
         background: rgba(255, 255, 255, 0.94);
         box-shadow: var(--edge), 0 1px 6px rgba(33, 36, 44, 0.08);
         scrollbar-width: none;
