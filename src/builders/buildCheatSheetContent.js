@@ -572,7 +572,7 @@ function watchActiveSection(content, sectionTabs) {
  * @returns {HTMLElement} Section-tab container.
  */
 function buildSectionTabs(content) {
-    return tag(
+    const Tabs = tag(
         'cheatsheet-section-tabs',
         ...blockSet().cheatsheet.map((section, index) =>
             tag(
@@ -586,10 +586,56 @@ function buildSectionTabs(content) {
                     ? [tag('img', { src: categoryLooks[section.name].icon, alt: '', draggable: 'false' })]
                     : []),
                 tag('span', section.name),
-                on('click', () => scrollToCheatSheetSection(content, index)),
+                on('click', () => {
+                    // the end of a swipe is no click
+                    if (swiped) {
+                        swiped = false
+                        return
+                    }
+                    scrollToCheatSheetSection(content, index)
+                }),
             ),
         ),
     )
+
+    // A swipe along the tabs goes to each section the pointer passes over
+    // (as the editor's categories do); a tap works as before.
+    let swipe = null
+    let swiped = false
+    const tabAt = (event) =>
+        document
+            .elementFromPoint(event.clientX, event.clientY)
+            ?.closest?.('cheatsheet-section-tabs [data-section-index]')
+    Tabs.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return
+        // (no dragging the icon picture off, which would end the swipe)
+        event.preventDefault()
+        swiped = false
+        swipe = { x: event.clientX, y: event.clientY, id: event.pointerId, at: null }
+    })
+    Tabs.addEventListener('pointermove', (event) => {
+        if (!swipe || event.pointerId !== swipe.id) return
+        if (!swiped) {
+            if (Math.hypot(event.clientX - swipe.x, event.clientY - swipe.y) < 8) return
+            swiped = true
+            Tabs.setPointerCapture?.(event.pointerId)
+        }
+        const Tab = tabAt(event)
+        if (Tab && Tab !== swipe.at && Tabs.contains(Tab)) {
+            swipe.at = Tab
+            scrollToCheatSheetSection(content, Number(Tab.dataset.sectionIndex))
+        }
+    })
+    const end = (event) => {
+        if (!swipe || event.pointerId !== swipe.id) return
+        swipe = null
+        Tabs.releasePointerCapture?.(event.pointerId)
+        // (a swipe's own click, if the browser sends one, is skipped above)
+        if (swiped) setTimeout(() => (swiped = false), 0)
+    }
+    Tabs.addEventListener('pointerup', end)
+    Tabs.addEventListener('pointercancel', end)
+    return Tabs
 }
 
 /**

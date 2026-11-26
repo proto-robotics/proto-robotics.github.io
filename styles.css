@@ -2158,6 +2158,9 @@
     }
 
     cheatsheet-content[data-tabs-aside='true'] > cheatsheet-section-tabs {
+        /* a finger on it swipes through the sections, not the page */
+        touch-action: none;
+        user-select: none;
         grid-column: 1;
         grid-row: 1 / span 40;
         position: sticky;
