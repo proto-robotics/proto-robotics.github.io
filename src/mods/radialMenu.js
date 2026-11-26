@@ -2083,6 +2083,11 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 Button.closedMenu = false
                 return
             }
+            // the end of a swipe is no click
+            if (swiped) {
+                swiped = false
+                return
+            }
             act()
         })
         Column.append(Button)
@@ -2262,6 +2267,56 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     // (the block list is there once the toolbox has drawn it)
     requestAnimationFrame(fillColumn)
+
+    // A swipe down or up the column shows each category the pointer
+    // passes over in the panel (opening it if it is shut); letting go
+    // leaves the last one open. Note, which is no category, is passed by.
+    let swipe = null
+    let swiped = false
+    const columnTabAt = (event) => {
+        const Button = document
+            .elementFromPoint(event.clientX, event.clientY)
+            ?.closest?.('.canvas-category')
+        return Button && Column.contains(Button) && Button.dataset.tab !== 'Note' ? Button : null
+    }
+    const swipeTo = (Button) => {
+        const name = Button.dataset.tab
+        if (!gridOpen()) {
+            openGrid(name, Button)
+        } else if (!Button.classList.contains('is-open')) {
+            showGridTab?.(name)
+        }
+    }
+    const onSwipeDown = (event) => {
+        if (event.button !== 0) return
+        // (no dragging the icon picture off, which would end the swipe)
+        event.preventDefault()
+        swiped = false
+        swipe = { from: columnTabAt(event), y: event.clientY, id: event.pointerId }
+    }
+    const onSwipeMove = (event) => {
+        if (!swipe || event.pointerId !== swipe.id) return
+        if (!swiped) {
+            if (Math.abs(event.clientY - swipe.y) < 8) return
+            swiped = true
+            Column.setPointerCapture?.(event.pointerId)
+            if (swipe.from) swipeTo(swipe.from)
+        }
+        const Button = columnTabAt(event)
+        if (Button) swipeTo(Button)
+    }
+    const onSwipeUp = (event) => {
+        if (!swipe || event.pointerId !== swipe.id) return
+        swipe = null
+        Column.releasePointerCapture?.(event.pointerId)
+        // (a swipe's own click, if the browser sends one, is skipped above;
+        // with none coming, the next real click is not)
+        if (swiped) setTimeout(() => (swiped = false), 0)
+    }
+    Column.addEventListener('pointerdown', onSwipeDown)
+    Column.addEventListener('pointermove', onSwipeMove)
+    Column.addEventListener('pointerup', onSwipeUp)
+    Column.addEventListener('pointercancel', onSwipeUp)
     const ViewButton = canvasButton(
         'canvas-view-button',
         lucide('eye', 24),

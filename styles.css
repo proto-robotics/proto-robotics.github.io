@@ -3024,6 +3024,16 @@
         display: flex;
     }
 
+    /* a finger on the column swipes through the categories, not the page */
+    .canvas-categories {
+        touch-action: none;
+        user-select: none;
+    }
+
+    .canvas-categories img {
+        -webkit-user-drag: none;
+    }
+
     .canvas-categories .canvas-category {
         display: flex;
         flex-direction: column;
