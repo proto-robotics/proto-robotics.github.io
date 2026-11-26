@@ -593,6 +593,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (!options?.keep) {
             dropGhost()
         }
+        greyColumn?.()
     }
 
     // ---- the ghost: where a block picked from a slot's ring goes ----
@@ -1853,6 +1854,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         action('clipboard', 'Copy to Clipboard', () => {
             if (copyToClipboard(workspace, selectionTops())) {
                 showToast('success', 'On the clipboard', 'Find it under Clipboard on the left.')
+                greyColumn()
             }
             stopSelecting()
         })
@@ -1923,6 +1925,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     act: doThen(() => {
                         if (copyToClipboard(workspace, [block])) {
                             showToast('success', 'On the clipboard', 'Find it under Clipboard on the left.')
+                            greyColumn()
                         }
                     }),
                 },
@@ -2064,7 +2067,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         blockGrid(tabs, (block) => {
             close()
             placeInSlot(block, slot)
-        }, start)
+        }, start, true)
     }
 
     // a click on a note: take its link off, or delete it
@@ -2277,6 +2280,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 Button.closedMenu = false
                 return
             }
+            // a greyed button has nothing to show
+            if (Button.classList.contains('is-off')) {
+                return
+            }
             // the end of a swipe is no click
             if (swiped) {
                 swiped = false
@@ -2302,8 +2309,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      * @param {(block: object) => void} pick
      * @param {string} [start] The tab to open on.
      */
-    const blockGrid = (tabs, pick, start) => {
+    const blockGrid = (tabs, pick, start, forSlot = false) => {
         close({ keep: true })
+        greyColumn(tabs, forSlot)
         const box = Canvas.getBoundingClientRect()
         const column = Column.getBoundingClientRect()
         Menu = el('div', 'block-grid')
@@ -2427,7 +2435,32 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         })
     }
     // (the block list is there once the toolbox has drawn it)
-    requestAnimationFrame(fillColumn)
+    requestAnimationFrame(() => {
+        fillColumn()
+        greyColumn()
+    })
+
+    /**
+     * Greys the column's buttons that would show nothing: with the panel
+     * open, every category not in it (all of them but those with a block
+     * that fits, for a slot, and Note then too); otherwise an empty
+     * clipboard. A greyed one does nothing when pressed or swiped over.
+     */
+    // (var: close(), above, calls it, and can run before this line has)
+    var greyColumn = (tabs = null, forSlot = false) => {
+        const emptyClipboard = !tabs && clipboardStacks(workspace).length === 0
+        for (const Button of Column.children) {
+            const name = Button.dataset.tab
+            if (!name) continue
+            const off = tabs
+                ? name === 'Note'
+                    ? forSlot
+                    : !tabs.some((tab) => tab.name === name)
+                : name === 'Clipboard' && emptyClipboard
+            Button.classList.toggle('is-off', off)
+            Button.setAttribute('aria-disabled', String(off))
+        }
+    }
 
     // A swipe down or up the column shows each category the pointer
     // passes over in the panel (opening it if it is shut); letting go
@@ -2438,7 +2471,12 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const Button = document
             .elementFromPoint(event.clientX, event.clientY)
             ?.closest?.('.canvas-category')
-        return Button && Column.contains(Button) && Button.dataset.tab !== 'Note' ? Button : null
+        return Button &&
+            Column.contains(Button) &&
+            Button.dataset.tab !== 'Note' &&
+            !Button.classList.contains('is-off')
+            ? Button
+            : null
     }
     const swipeTo = (Button) => {
         const name = Button.dataset.tab

@@ -3075,6 +3075,22 @@
         transition: scale 100ms ease;
     }
 
+    /* nothing to show here (no block fits the slot, an empty clipboard) */
+    .canvas-categories .canvas-category.is-off {
+        opacity: 0.35;
+        filter: grayscale(1);
+        cursor: default;
+    }
+
+    .canvas-categories .canvas-category.is-off:hover {
+        background: none;
+    }
+
+    .canvas-categories .canvas-category.is-off:hover img,
+    .canvas-categories .canvas-category.is-off:hover .canvas-category__glyph {
+        scale: none;
+    }
+
     .canvas-categories .canvas-category:hover,
     .canvas-categories .canvas-category.is-open {
         background: color-mix(in srgb, var(--colour) 16%, #fff);
