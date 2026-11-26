@@ -1851,7 +1851,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         let group = null
         const onMove = (move) => {
             if (!moving) {
-                if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 6) return
+                // (5: where clickModes stops taking it for a tap, so a press
+                // that moves is always one or the other)
+                if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 5) return
                 moving = true
                 Blockly.Events.setGroup(true)
                 group = Blockly.Events.getGroup()
@@ -1906,6 +1908,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             if (boxing && item && hooks.multiselect?.()?.dragSelection_?.has(item.id)) return
             return update.call(this, item)
         }
+        // The plugin keeps the block last selected before the mode and picks
+        // it on the next selection change, which would take the first pick
+        // back off (seen on a touch screen, where that change comes later).
+        controls.lastSelectedElement_ = null
         if (first) {
             controls.updateDraggables_(first)
         }
