@@ -3194,6 +3194,26 @@
         scale: 1.08;
     }
 
+    /* where a block picked from a slot's ring will go */
+    .block-ghost {
+        position: absolute;
+        z-index: 39;
+        display: grid;
+        place-items: center;
+        border: 3px dashed #34b27d;
+        border-radius: 8px;
+        background: rgba(52, 178, 125, 0.16);
+        color: #1f7d55;
+        pointer-events: none;
+        animation: ghost-breathe 900ms ease-in-out infinite alternate;
+    }
+
+    @keyframes ghost-breathe {
+        to {
+            background: rgba(52, 178, 125, 0.32);
+        }
+    }
+
     /* File's ring, under the button in the top bar */
     .ring-wheel--floating {
         position: fixed;

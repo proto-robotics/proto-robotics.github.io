@@ -52,6 +52,10 @@ const LUCIDE = {
     note: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
     puzzle: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>',
     unlink: '<path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" x2="8" y1="2" y2="5"/><line x1="2" x2="5" y1="8" y2="8"/><line x1="16" x2="16" y1="19" y2="22"/><line x1="19" x2="22" y1="16" y2="16"/>',
+    collapse: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
+    expand: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+    inputs: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+    selectAll: '<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/><rect width="8" height="8" x="8" y="8" rx="1"/>',
     cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
     zoomIn: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6"/><path d="M8 11h6"/>',
     zoomOut: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/>',
@@ -220,7 +224,8 @@ const wedgePath = (inner, outer, a0, a1) => {
  */
 const ringWheel = (items, middle) => {
     const count = items.length
-    const radius = count === 1 ? 114 : count <= 2 ? 124 : count <= 4 ? 130 : 150
+    const radius =
+        count === 1 ? 114 : count <= 2 ? 124 : count <= 4 ? 130 : count <= 7 ? 150 : 172
     const hub = radius * 0.34
     const Wheel = el('div', 'wheel ring-wheel__disc')
     Wheel.style.width = Wheel.style.height = `${radius * 2}px`
@@ -438,12 +443,55 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     let Menu = null
     /** Moves between pages from the keyboard while the wheel is open. */
     let turnPage = null
-    const close = () => {
+    /**
+     * Closes the open menu, and the ghost of where a block would go, unless
+     * `keep`: a menu opening the next one keeps the ghost.
+     */
+    const close = (options) => {
         openedBy?.classList.remove('is-open')
         openedBy = null
         Menu?.remove()
         Menu = null
         turnPage = null
+        if (!options?.keep) {
+            dropGhost()
+        }
+    }
+
+    // ---- the ghost: where a block picked from a slot's ring goes ----
+
+    let Ghost = null
+    const dropGhost = () => {
+        Ghost?.remove()
+        Ghost = null
+    }
+    /** The ghost's box for a slot, in workspace units. */
+    const GHOST = { w: 170, h: 40 }
+    const slotBox = ({ block, side }) => {
+        const { left, top, bottom } = block.getBoundingRectangleWithoutChildren()
+        return {
+            x: left,
+            y: side === 'after' ? bottom : top - GHOST.h,
+            w: GHOST.w,
+            h: GHOST.h,
+        }
+    }
+    const showGhost = (slot) => {
+        dropGhost()
+        const box = slotBox(slot)
+        const at = Blockly.utils.svgMath.wsToScreenCoordinates(
+            workspace,
+            new Blockly.utils.Coordinate(box.x, box.y),
+        )
+        const canvas = Canvas.getBoundingClientRect()
+        Ghost = el('div', 'block-ghost', lucide('plus', 20))
+        Object.assign(Ghost.style, {
+            left: `${at.x - canvas.left}px`,
+            top: `${at.y - canvas.top}px`,
+            width: `${box.w * workspace.scale}px`,
+            height: `${box.h * workspace.scale}px`,
+        })
+        Canvas.append(Ghost)
     }
     const onKey = (event) => {
         if (!Menu) {
@@ -796,7 +844,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      */
     const ring = (items, middle) => {
         const opener = openedBy
-        close()
+        close({ keep: true })
         openedBy = opener
         opener?.classList.add('is-open')
         const { Wheel, radius, Middle, parts } = ringWheel(items, middle)
@@ -805,8 +853,25 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const box = Canvas.getBoundingClientRect()
         const reach = radius + 10
         const { x, y } = local(anchor)
-        Menu.style.left = `${Math.min(Math.max(x, reach), box.width - reach)}px`
-        Menu.style.top = `${Math.min(Math.max(y, reach), box.height - reach)}px`
+        const left = Math.min(Math.max(x, reach), box.width - reach)
+        // clear of the buttons in the corners too: below Add Block and
+        // Devices, above Tidy Up and View, when it reaches across them
+        let low = reach
+        let high = box.height - reach
+        for (const Corner of [TopLeft, TidyButton, ViewButton]) {
+            const corner = Corner?.getBoundingClientRect()
+            if (!corner?.width) continue
+            const from = corner.left - box.left
+            const to = corner.right - box.left
+            if (left + reach < from || left - reach > to) continue
+            if (corner.top - box.top < box.height / 2) {
+                low = Math.max(low, corner.bottom - box.top + 8 + reach)
+            } else {
+                high = Math.min(high, corner.top - box.top - 8 - reach)
+            }
+        }
+        Menu.style.left = `${left}px`
+        Menu.style.top = `${Math.min(Math.max(y, low), Math.max(low, high))}px`
         for (const { item, Wedge, Item } of parts) {
             Wedge.radialItem = Item
             wire(Wedge, item.act, item.opens)
@@ -841,7 +906,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      *     open on, and what Back (top left) goes back to.
      */
     const wheel = (tabs, pick, { start, back } = {}) => {
-        close()
+        close({ keep: true })
         // a press that opened it from a ring ends here: nothing to slide to
         holding = false
         hover(null)
@@ -1221,10 +1286,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /**
      * The clipboard's stacks as a wheel tab, or null when it is empty or
-     * none fits `target`. Each stack is put on the canvas for a moment,
+     * `fits` allows none. Each stack is put on the canvas for a moment,
      * with no events, to draw its picture and see where it fits.
      */
-    const clipboardTab = (target) => {
+    const clipboardTab = (fits) => {
         const items = []
         Blockly.Events.disable()
         try {
@@ -1235,7 +1300,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                         recordUndo: false,
                     })
                     Blockly.renderManagement.triggerQueuedRenders(workspace)
-                    if (!target || fitOn(target, block)) {
+                    if (!fits || fits(block)) {
                         const more = block.getNextBlock() ? ' (and the blocks under it)' : ''
                         items.push({
                             block: {
@@ -1259,20 +1324,94 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             : null
     }
 
-    /** The wheel's tabs for a click on the canvas, or on `target`. */
-    const tabsFor = (target) => {
+    /**
+     * A slot by a block: the gap just under it (its next is free) or just
+     * over the top of its stack (its previous is free), as {block, side},
+     * for a press there, or null.
+     * @param {{x: number, y: number}} point In the page.
+     */
+    const slotAt = (point) => {
+        const at = Blockly.utils.svgMath.screenToWsCoordinates(
+            workspace,
+            new Blockly.utils.Coordinate(point.x, point.y),
+        )
+        const reach = 46
+        let best = null
+        for (const block of workspace.getAllBlocks(false)) {
+            if (block.isShadow() || block.isInsertionMarker?.()) continue
+            const { left, top, right, bottom } = block.getBoundingRectangleWithoutChildren()
+            if (at.x < left - 12 || at.x > Math.max(right, left + GHOST.w) + 12) continue
+            const under = at.y - bottom
+            if (block.nextConnection && !block.nextConnection.targetBlock() && under >= 0 && under <= reach) {
+                if (!best || under < best.gap) best = { block, side: 'after', gap: under }
+            }
+            const over = top - at.y
+            if (block.previousConnection && !block.previousConnection.targetBlock() && over >= 0 && over <= reach) {
+                if (!best || over < best.gap) best = { block, side: 'before', gap: over }
+            }
+        }
+        return best && { block: best.block, side: best.side }
+    }
+
+    /** The last block of a stack (a clipboard stack goes in by its ends). */
+    const lastOf = (block) => {
+        let last = block
+        while (last.getNextBlock()) last = last.getNextBlock()
+        return last
+    }
+
+    /** Whether `block` (or the stack it tops) can go in a slot. */
+    const slotFits = (slot, block) => {
+        if (slot.side === 'after') {
+            return Boolean(joinerFor(slot.block.nextConnection, block))
+        }
+        const own = lastOf(block).nextConnection
+        if (!own) return false
+        const want = slot.block.previousConnection.getCheck()
+        const have = own.getCheck()
+        if (want && have && !want.some((type) => have.includes(type))) return false
+        // a step block only goes inside a loop (stepBlocks.js)
+        return !stepBlockTypes.has(block.type) || insideLoop(slot.block)
+    }
+
+    /** Puts a copy of a block (or a clipboard stack) in a slot. */
+    const placeInSlot = (source, slot) => {
+        Blockly.Events.setGroup(true)
+        try {
+            const block = Blockly.serialization.blocks.append(stateOf(source), workspace, {
+                recordUndo: true,
+            })
+            if (slot.side === 'after') {
+                slot.block.nextConnection.connect(block.previousConnection)
+            } else {
+                // the block under stays where it was; the new one goes on top
+                const was = slot.block.getRelativeToSurfaceXY()
+                lastOf(block).nextConnection.connect(slot.block.previousConnection)
+                // (Blockly moves the joined blocks when it next draws)
+                Blockly.renderManagement.triggerQueuedRenders(workspace)
+                const now = slot.block.getRelativeToSurfaceXY()
+                block.moveBy(was.x - now.x, was.y - now.y)
+            }
+            Blockly.common.setSelected(block)
+            requestAnimationFrame(() => pulse(block))
+        } finally {
+            Blockly.Events.setGroup(false)
+        }
+    }
+
+    /** The wheel's tabs, with only the blocks `fits` allows when given. */
+    const tabsFor = (fits) => {
         const blockTabs = categories()
             .map((category) => ({
                 name: category.name,
                 colour: category.colour,
                 image: categoryLooks[category.name]?.icon ?? null,
-                items: (target
-                    ? category.blocks.filter((block) => fitOn(target, block))
-                    : category.blocks
-                ).map((block) => ({ block })),
+                items: (fits ? category.blocks.filter(fits) : category.blocks).map(
+                    (block) => ({ block }),
+                ),
             }))
             .filter((tab) => tab.items.length)
-        const clipboard = clipboardTab(target)
+        const clipboard = clipboardTab(fits)
         return clipboard ? [...blockTabs, clipboard] : blockTabs
     }
 
@@ -1302,7 +1441,42 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             colour: VIEW_COLOUR,
             act: doThen(() => document.dispatchEvent(new Event(toggleMinimapEvent))),
         },
+        {
+            icon: 'collapse',
+            label: 'Collapse All',
+            colour: VIEW_COLOUR,
+            act: doThen(() => setAllCollapsed(true)),
+        },
+        {
+            icon: 'expand',
+            label: 'Expand All',
+            colour: VIEW_COLOUR,
+            act: doThen(() => setAllCollapsed(false)),
+        },
     ]
+
+    /** Folds every stack on the canvas up, or opens them all, as one undo. */
+    const setAllCollapsed = (collapsed) => {
+        Blockly.Events.setGroup(true)
+        try {
+            for (const block of workspace.getTopBlocks(false)) {
+                block.setCollapsed(collapsed)
+            }
+        } finally {
+            Blockly.Events.setGroup(false)
+        }
+    }
+
+    /** Runs a change to blocks as one undo. */
+    const grouped = (change) => () => {
+        close()
+        Blockly.Events.setGroup(true)
+        try {
+            change()
+        } finally {
+            Blockly.Events.setGroup(false)
+        }
+    }
 
     // ---- select: the multiselect plugin's mode, with a bar to act on it ----
 
@@ -1379,6 +1553,18 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             Button.addEventListener('click', act)
             SelectBar.append(Button)
         }
+        action(
+            'selectAll',
+            'Select All',
+            () => {
+                const picked = new Set(selection())
+                for (const block of workspace.getTopBlocks(false)) {
+                    if (!picked.has(block)) controls.updateDraggables_(block)
+                }
+                refreshSelectBar()
+            },
+            false,
+        )
         action('clipboard', 'Copy to Clipboard', () => {
             if (copyToClipboard(workspace, selectionTops())) {
                 showToast('success', 'On the clipboard', 'Find it in Add Block.')
@@ -1456,6 +1642,22 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 },
             },
             {
+                icon: block.isCollapsed() ? 'expand' : 'collapse',
+                label: block.isCollapsed() ? 'Expand' : 'Collapse',
+                act: grouped(() => block.setCollapsed(!block.isCollapsed())),
+            },
+            // where a block has slots, they can sit in its line or under it
+            ...(!block.isCollapsed() &&
+            block.inputList.some((input) => input.type === Blockly.inputs.inputTypes.VALUE)
+                ? [
+                      {
+                          icon: 'inputs',
+                          label: block.getInputsInline() ? 'Inputs Outside' : 'Inputs Inline',
+                          act: grouped(() => block.setInputsInline(!block.getInputsInline())),
+                      },
+                  ]
+                : []),
+            {
                 icon: 'power',
                 label: off ? 'Turn On' : 'Turn Off',
                 act: doThen(() => toggleBlockDisabled(block)),
@@ -1488,12 +1690,21 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     /**
      * The categories in a ring at Add Block; each opens the block wheel on
      * itself, with the others as its tabs. A block goes in the middle of
-     * the canvas on screen.
+     * the canvas on screen, or into `slot` (only blocks that fit it show).
      */
-    const categoriesMenu = () => {
-        const tabs = tabsFor(null)
+    const categoriesMenu = (slot = null) => {
+        const tabs = tabsFor(slot && ((block) => slotFits(slot, block)))
+        if (!tabs.length) {
+            close()
+            showToast('info', 'No block fits there')
+            return
+        }
         const pick = (block) => {
             close()
+            if (slot) {
+                placeInSlot(block, slot)
+                return
+            }
             press = middleOfCanvas()
             place(block, null)
             ripple(press)
@@ -1514,12 +1725,16 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                         },
                     })),
                     // a note on its own, in the middle of the canvas on screen
-                    {
-                        icon: 'note',
-                        label: 'Note',
-                        colour: NOTE_COLOUR,
-                        act: doThen(() => addNote(workspace).select?.()),
-                    },
+                    ...(slot
+                        ? []
+                        : [
+                              {
+                                  icon: 'note',
+                                  label: 'Note',
+                                  colour: NOTE_COLOUR,
+                                  act: doThen(() => addNote(workspace).select?.()),
+                              },
+                          ]),
                 ],
                 { icon: 'x', label: 'Close', act: close },
             )
@@ -1532,6 +1747,29 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const box = Canvas.getBoundingClientRect()
         const step = (added++ % 6) * 24
         return { x: box.left + box.width / 2 - 80 + step, y: box.top + box.height / 2 - 40 + step }
+    }
+
+    // a click just over or under a block: a ghost there, and Add Block
+    const slotMenu = (slot) => {
+        const box = slotBox(slot)
+        const right = Blockly.utils.svgMath.wsToScreenCoordinates(
+            workspace,
+            new Blockly.utils.Coordinate(box.x + box.w, box.y + box.h / 2),
+        )
+        anchor = { x: right.x + 140, y: right.y }
+        ring(
+            [
+                {
+                    icon: 'puzzle',
+                    label: 'Add Block',
+                    colour: '#34B27D',
+                    opens: true,
+                    act: () => categoriesMenu(slot),
+                },
+            ],
+            { icon: 'x', label: 'Close', act: close },
+        )
+        showGhost(slot)
     }
 
     // a click on a note: take its link off, or delete it
@@ -1547,6 +1785,14 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                           },
                       ]
                     : []),
+                {
+                    icon: 'copy',
+                    label: 'Duplicate',
+                    act: doThen(() => {
+                        const copy = Blockly.clipboard.paste(note.toCopyData(), workspace)
+                        copy?.select?.()
+                    }),
+                },
                 {
                     icon: 'trash',
                     label: 'Delete',
@@ -1598,6 +1844,18 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
     }
     document.addEventListener('pointerdown', onNoteDown, true)
+
+    // Right-click is off while the menu is on: everything its menus had is
+    // in the rings, the View ring and the Select bar.
+    const noRightClick = (event) => {
+        if (isOn() && (event.type === 'contextmenu' || event.button === 2)) {
+            event.preventDefault()
+            event.stopPropagation()
+        }
+    }
+    for (const type of ['pointerdown', 'pointerup', 'mousedown', 'contextmenu']) {
+        Canvas.addEventListener(type, noRightClick, true)
+    }
     document.addEventListener('pointerup', onNoteUp, true)
 
     // a click on a block: what can be done to it
@@ -1690,8 +1948,14 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             return
         }
         anchor = press
-        // (a click on the empty canvas opens nothing: its tools are buttons)
-        if (event.targetType === 'block') {
+        // on the empty canvas, only a click just over or under a block
+        // opens a ring (its other tools are buttons)
+        if (event.targetType === 'workspace') {
+            const slot = slotAt(press)
+            if (slot) {
+                slotMenu(slot)
+            }
+        } else if (event.targetType === 'block') {
             let block = workspace.getBlockById(event.blockId)
             while (block?.isShadow()) {
                 block = block.getParent()
@@ -1725,6 +1989,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         workspace.removeChangeListener(onClick)
         document.removeEventListener('pointerdown', onPress, true)
         document.removeEventListener('pointerdown', onNoteDown, true)
+        for (const type of ['pointerdown', 'pointerup', 'mousedown', 'contextmenu']) {
+            Canvas.removeEventListener(type, noRightClick, true)
+        }
         document.removeEventListener('pointerup', onNoteUp, true)
         TopLeft.remove()
         ViewButton.remove()
