@@ -56,6 +56,7 @@ const LUCIDE = {
     expand: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
     inputs: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
     selectAll: '<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/><rect width="8" height="8" x="8" y="8" rx="1"/>',
+    more: '<circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/>',
     cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
     zoomIn: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6"/><path d="M8 11h6"/>',
     zoomOut: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/>',
@@ -279,7 +280,7 @@ const ringWheel = (items, middle) => {
         Wheel.append(Item)
         Wedge.addEventListener('pointerenter', () => Item.classList.add('is-hover'))
         Wedge.addEventListener('pointerleave', () => Item.classList.remove('is-hover'))
-        return { item, Wedge, Item }
+        return { item, Wedge, Item, angle, step }
     })
 
     const Middle = el('button', 'radial-middle ring-wheel__hub', lucide(middle.icon, 26))
@@ -289,6 +290,68 @@ const ringWheel = (items, middle) => {
     Middle.style.width = Middle.style.height = `${hub * 2}px`
     Wheel.append(Middle)
     return { Wheel, radius, Middle, parts }
+}
+
+/** How far the outer arc reaches past its ring, and its gap from it. */
+const OUTER_BAND = 92
+const OUTER_GAP = 8
+
+/**
+ * A ring button's own buttons (`children`), on an arc just outside the
+ * ring, centred on that button's wedge. The ring stays as it is.
+ * @param {HTMLElement} Wheel The ring's wheel, which the arc goes in.
+ * @param {number} radius The ring's radius.
+ * @param {number} angle The middle of the button's wedge, in radians.
+ * @param {RingItem[]} children
+ */
+const outerArc = (Wheel, radius, angle, children) => {
+    const inner = radius + OUTER_GAP
+    const outer = inner + OUTER_BAND
+    const Arc = el('div', 'ring-wheel__outer')
+    const Disc = document.createElementNS(SVG_NS, 'svg')
+    Disc.setAttribute('class', 'wheel-disc')
+    Disc.setAttribute('viewBox', `${-outer} ${-outer} ${outer * 2} ${outer * 2}`)
+    // (inset first: the shorthand would undo left and top)
+    Object.assign(Disc.style, {
+        inset: 'auto',
+        left: `${radius - outer}px`,
+        top: `${radius - outer}px`,
+        width: `${outer * 2}px`,
+        height: `${outer * 2}px`,
+    })
+    Arc.append(Disc)
+    // each button gets about as much arc as a tile and its name need
+    const step = Math.min(Math.PI / 4, 96 / ((inner + outer) / 2))
+    const start = angle - (step * (children.length - 1)) / 2
+    const middle = (inner + outer) / 2
+    const parts = children.map((item, index) => {
+        const at = start + index * step
+        const colour = item.colour ?? RING_COLOUR
+        const Back = document.createElementNS(SVG_NS, 'path')
+        Back.setAttribute('d', wedgePath(inner, outer, at - step / 2, at + step / 2))
+        Back.setAttribute('class', 'ring-wheel__outer-back')
+        Disc.append(Back)
+        const Wedge = document.createElementNS(SVG_NS, 'path')
+        Wedge.setAttribute('d', wedgePath(inner + 3, outer - 3, at - step / 2 + 0.01, at + step / 2 - 0.01))
+        Wedge.setAttribute('class', 'wheel-wedge ring-wheel__wedge')
+        Wedge.style.setProperty('--colour', colour)
+        Disc.append(Wedge)
+        const Item = el('button', 'ring-wheel__item')
+        Item.type = 'button'
+        Item.setAttribute('aria-label', item.label)
+        Item.style.left = `${radius + Math.cos(at) * middle}px`
+        Item.style.top = `${radius + Math.sin(at) * middle}px`
+        Item.style.setProperty('--colour', colour)
+        Item.style.setProperty('--delay', `${index * 30}ms`)
+        Item.append(el('span', 'ring-wheel__tile', lucide(item.icon, 22)), el('span', 'ring-wheel__label'))
+        Item.lastChild.textContent = item.label
+        Arc.append(Item)
+        Wedge.addEventListener('pointerenter', () => Item.classList.add('is-hover'))
+        Wedge.addEventListener('pointerleave', () => Item.classList.remove('is-hover'))
+        return { item, Wedge, Item }
+    })
+    Wheel.append(Arc)
+    return { Arc, parts, reach: outer }
 }
 
 /**
@@ -849,33 +912,62 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         opener?.classList.add('is-open')
         const { Wheel, radius, Middle, parts } = ringWheel(items, middle)
         Menu = el('div', 'radial-menu ring-wheel')
+        const Ring = Menu
         // where it hangs from, moved just enough to be all on the canvas
-        const box = Canvas.getBoundingClientRect()
-        const reach = radius + 10
+        // (again, further, when an outer arc opens)
         const { x, y } = local(anchor)
-        const left = Math.min(Math.max(x, reach), box.width - reach)
-        // clear of the buttons in the corners too: below Add Block and
-        // Devices, above Tidy Up and View, when it reaches across them
-        let low = reach
-        let high = box.height - reach
-        for (const Corner of [TopLeft, TidyButton, ViewButton]) {
-            const corner = Corner?.getBoundingClientRect()
-            if (!corner?.width) continue
-            const from = corner.left - box.left
-            const to = corner.right - box.left
-            if (left + reach < from || left - reach > to) continue
-            if (corner.top - box.top < box.height / 2) {
-                low = Math.max(low, corner.bottom - box.top + 8 + reach)
-            } else {
-                high = Math.min(high, corner.top - box.top - 8 - reach)
+        const placeRing = (reach) => {
+            const box = Canvas.getBoundingClientRect()
+            const left = Math.min(Math.max(x, reach), box.width - reach)
+            // clear of the buttons in the corners too: below Add Block and
+            // Devices, above Tidy Up and View, when it reaches across them
+            let low = reach
+            let high = box.height - reach
+            for (const Corner of [TopLeft, TidyButton, ViewButton]) {
+                const corner = Corner?.getBoundingClientRect()
+                if (!corner?.width) continue
+                const from = corner.left - box.left
+                const to = corner.right - box.left
+                if (left + reach < from || left - reach > to) continue
+                if (corner.top - box.top < box.height / 2) {
+                    low = Math.max(low, corner.bottom - box.top + 8 + reach)
+                } else {
+                    high = Math.min(high, corner.top - box.top - 8 - reach)
+                }
             }
+            Ring.style.left = `${left}px`
+            Ring.style.top = `${Math.min(Math.max(y, low), Math.max(low, high))}px`
         }
-        Menu.style.left = `${left}px`
-        Menu.style.top = `${Math.min(Math.max(y, low), Math.max(low, high))}px`
-        for (const { item, Wedge, Item } of parts) {
+        placeRing(radius + 10)
+
+        // a button with `children` opens them on an arc outside the ring,
+        // and closes it again; one arc at a time
+        let open = null
+        const toggleArc = (part) => {
+            const same = open?.part === part
+            open?.arc.Arc.remove()
+            open?.part.Wedge.classList.remove('is-open')
+            open = null
+            if (same) {
+                placeRing(radius + 10)
+                return
+            }
+            const arc = outerArc(Wheel, radius, part.angle, part.item.children)
+            for (const child of arc.parts) {
+                child.Wedge.radialItem = child.Item
+                wire(child.Wedge, child.item.act)
+                wire(child.Item, child.item.act)
+            }
+            part.Wedge.classList.add('is-open')
+            open = { part, arc }
+            placeRing(arc.reach + 10)
+        }
+        for (const part of parts) {
+            const { item, Wedge, Item } = part
+            const act = item.children ? () => toggleArc(part) : item.act
             Wedge.radialItem = Item
-            wire(Wedge, item.act, item.opens)
-            wire(Item, item.act, item.opens)
+            wire(Wedge, act, item.opens)
+            wire(Item, act, item.opens)
         }
         wire(Middle, middle.act)
         Menu.append(Wheel)
@@ -1609,21 +1701,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 }),
             },
             {
-                icon: 'clipboard',
-                label: 'To Clipboard',
-                colour: CLIPBOARD_COLOUR,
-                act: doThen(() => {
-                    if (copyToClipboard(workspace, [block])) {
-                        showToast('success', 'On the clipboard', 'Find it in Add Block.')
-                    }
-                }),
-            },
-            {
-                icon: 'select',
-                label: 'Select',
-                act: () => startSelecting(block),
-            },
-            {
                 icon: 'note',
                 label: 'Note',
                 // by the block on the side nearest the ring's middle,
@@ -1641,22 +1718,44 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     ).select?.()
                 },
             },
+            // the rest, on an arc outside the ring
             {
-                icon: block.isCollapsed() ? 'expand' : 'collapse',
-                label: block.isCollapsed() ? 'Expand' : 'Collapse',
-                act: grouped(() => block.setCollapsed(!block.isCollapsed())),
+                icon: 'more',
+                label: 'More',
+                children: [
+                {
+                    icon: 'clipboard',
+                    label: 'To Clipboard',
+                    colour: CLIPBOARD_COLOUR,
+                    act: doThen(() => {
+                        if (copyToClipboard(workspace, [block])) {
+                            showToast('success', 'On the clipboard', 'Find it in Add Block.')
+                        }
+                    }),
+                },
+                {
+                    icon: 'select',
+                    label: 'Select',
+                    act: () => startSelecting(block),
+                },
+                {
+                    icon: block.isCollapsed() ? 'expand' : 'collapse',
+                    label: block.isCollapsed() ? 'Expand' : 'Collapse',
+                    act: grouped(() => block.setCollapsed(!block.isCollapsed())),
+                },
+                // where a block has slots, they can sit in its line or under it
+                ...(!block.isCollapsed() &&
+                block.inputList.some((input) => input.type === Blockly.inputs.inputTypes.VALUE)
+                    ? [
+                          {
+                              icon: 'inputs',
+                              label: block.getInputsInline() ? 'Inputs Outside' : 'Inputs Inline',
+                              act: grouped(() => block.setInputsInline(!block.getInputsInline())),
+                          },
+                      ]
+                    : []),
+                ],
             },
-            // where a block has slots, they can sit in its line or under it
-            ...(!block.isCollapsed() &&
-            block.inputList.some((input) => input.type === Blockly.inputs.inputTypes.VALUE)
-                ? [
-                      {
-                          icon: 'inputs',
-                          label: block.getInputsInline() ? 'Inputs Outside' : 'Inputs Inline',
-                          act: grouped(() => block.setInputsInline(!block.getInputsInline())),
-                      },
-                  ]
-                : []),
             {
                 icon: 'power',
                 label: off ? 'Turn On' : 'Turn Off',
