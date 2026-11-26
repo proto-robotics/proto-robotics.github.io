@@ -2869,8 +2869,14 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointermove', hold.onMove, true)
         document.removeEventListener('pointerup', dropHold, true)
         document.removeEventListener('pointercancel', dropHold, true)
+        document.removeEventListener('wheel', dropHold, true)
         hold = null
     }
+    // the canvas moving under the press (a pan, a scroll, a zoom) ends it
+    const onViewport = (event) => {
+        if (hold && event.type === Blockly.Events.VIEWPORT_CHANGE) dropHold()
+    }
+    workspace.addChangeListener(onViewport)
     const holdToAdd = (down) => {
         if (!isOn() || SelectBar || down.button !== 0) return
         // the empty canvas only (its background), not a block or a note
@@ -2889,7 +2895,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         // the ring only shows once the press has been held a moment
         const showTimer = setTimeout(() => Canvas.append(Ring), HOLD_WAIT_MS)
         const onMove = (move) => {
-            if (Math.hypot(move.clientX - point.x, move.clientY - point.y) > 6) dropHold()
+            if (Math.hypot(move.clientX - point.x, move.clientY - point.y) > 4) dropHold()
         }
         const timer = setTimeout(() => {
             dropHold()
@@ -2906,6 +2912,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.addEventListener('pointermove', onMove, true)
         document.addEventListener('pointerup', dropHold, true)
         document.addEventListener('pointercancel', dropHold, true)
+        document.addEventListener('wheel', dropHold, true)
     }
     Canvas.addEventListener('pointerdown', holdToAdd, true)
 
@@ -2933,6 +2940,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         window.removeEventListener('pagehide', dropGhost)
         document.removeEventListener('pointerdown', onPress, true)
         Canvas.removeEventListener('pointerdown', holdToAdd, true)
+        workspace.removeChangeListener(onViewport)
         dropHold()
         document.removeEventListener('pointerdown', onNoteDown, true)
         document.removeEventListener('pointerdown', onFieldDown, true)
