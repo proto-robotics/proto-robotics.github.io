@@ -31,7 +31,7 @@ import * as Blockly from 'blockly'
 import { Order, pythonGenerator } from 'blockly/python'
 
 import { blockEntries, categoryLooks, loopBlockTypes, stepBlockTypes } from '../libraries/engine'
-import { clipboardStacks, copyToClipboard } from '../helpers/clipboardHelper'
+import { clipboardStacks, copyToClipboard, removeFromClipboard } from '../helpers/clipboardHelper'
 import { openCheatSheetDrawerEvent } from '../helpers/cheatSheetDrawerHelper'
 import { showToast } from '../helpers/toastHelper'
 import { toggleBlockDisabled } from './clickModes'
@@ -1640,7 +1640,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const items = []
         Blockly.Events.disable()
         try {
-            for (const { kind, ...state } of clipboardStacks(workspace)) {
+            for (const kept of clipboardStacks(workspace)) {
+                const { kind, ...state } = kept
                 let block = null
                 try {
                     block = Blockly.serialization.blocks.append(state, workspace, {
@@ -1659,6 +1660,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                                 svgRoot: block.getSvgRoot().cloneNode(true),
                                 name: blockName(block) + more,
                             },
+                            // (to take it off the clipboard)
+                            kept,
                         })
                     }
                 } catch {
@@ -2268,6 +2271,21 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     label: block.isCollapsed() ? 'Expand' : 'Collapse',
                     act: grouped(() => block.setCollapsed(!block.isCollapsed())),
                 },
+                // the whole stack it is in, top to bottom, as one undo step
+                {
+                    icon: 'trash',
+                    label: 'Delete Stack',
+                    colour: DELETE_COLOUR,
+                    act: doThen(() => {
+                        const top = block.getRootBlock()
+                        Blockly.Events.setGroup(true)
+                        try {
+                            if (!top.isDisposed()) top.dispose(false, true)
+                        } finally {
+                            Blockly.Events.setGroup(false)
+                        }
+                    }),
+                },
                 // where a block has slots, they can sit in its line or under it
                 ...(!block.isCollapsed() &&
                 block.inputList.some((input) => input.type === Blockly.inputs.inputTypes.VALUE)
@@ -2789,6 +2807,30 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 Tile.setAttribute('aria-label', nameOf(item.block))
                 Tile.title = nameOf(item.block)
                 Tile.append(picture(item.block))
+                // a clipboard stack: an x takes it off the clipboard
+                if (item.kept) {
+                    const Remove = el('span', 'block-grid__remove', lucide('x', 14))
+                    Remove.setAttribute('role', 'button')
+                    Remove.setAttribute('aria-label', 'Take off the clipboard')
+                    Remove.title = 'Take off the clipboard'
+                    // (not a press on the tile: no drag out, no pick)
+                    Remove.addEventListener('pointerdown', (event) => event.stopPropagation())
+                    Remove.addEventListener('click', (event) => {
+                        event.stopPropagation()
+                        if (!removeFromClipboard(workspace, item.kept)) return
+                        tab.items.splice(tab.items.indexOf(item), 1)
+                        Tile.classList.add('is-leaving')
+                        setTimeout(() => {
+                            Tile.remove()
+                            if (!tab.items.length) {
+                                Body.append(el('p', 'block-grid__empty'))
+                                Body.lastChild.textContent =
+                                    'The clipboard is empty. Put a block on it from its ring: More, then Clipboard.'
+                            }
+                        }, 160)
+                    })
+                    Tile.append(Remove)
+                }
                 Tile.addEventListener('click', () => pick(item.block))
                 Tile.addEventListener('pointerdown', (event) =>
                     dragOut(event, Tile.querySelector('svg'), item.block),

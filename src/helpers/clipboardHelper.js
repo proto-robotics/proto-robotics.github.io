@@ -409,6 +409,30 @@ export const clipboardStacks = (workspace) =>
     })
 
 /**
+ * Takes one stack off the clipboard (and every editor's, as its own
+ * remove button does).
+ * @param {Blockly.WorkspaceSvg} workspace
+ * @param {object} state The stack, as clipboardStacks gave it.
+ * @returns {boolean} Whether it was there to take off.
+ */
+export const removeFromClipboard = (workspace, state) => {
+    const clipboard = clipboardOn(workspace)
+    const wanted = JSON.stringify(state)
+    const item = clipboard
+        ?.getContents()
+        .find((each) => {
+            try {
+                return JSON.stringify(JSON.parse(each)) === wanted
+            } catch {
+                return false
+            }
+        })
+    if (!item) return false
+    clipboard.removeItem(item)
+    return true
+}
+
+/**
  * Adds the shared clipboard to an editable workspace.
  * @param {Blockly.WorkspaceSvg} workspace The workspace.
  * @returns {() => void} Detaches the clipboard from the shared contents.
