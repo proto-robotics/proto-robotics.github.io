@@ -3385,6 +3385,26 @@
         scale: 1.08;
     }
 
+    /* Add Block by a number being typed: a block in its slot instead */
+    .block-canvas-wrap .field-add-button {
+        position: absolute;
+        z-index: 46;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 34px;
+        padding: 0 14px 0 10px;
+        border: 2px solid #fff;
+        border-radius: 999px;
+        background: linear-gradient(#45c993, #2fa772);
+        box-shadow: 0 3px 0 #1f7d55, 0 6px 14px rgba(33, 36, 44, 0.22);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+        animation: wheel-fade 140ms ease-out;
+    }
+
     /* where a block picked from a slot's ring will go */
     .block-ghost {
         position: absolute;

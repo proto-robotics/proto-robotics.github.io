@@ -2062,6 +2062,61 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     document.addEventListener('pointerdown', onNoteDown, true)
 
+    // A number being typed into a slot (its editor open) gets an Add Block
+    // button by it: a block in that slot instead of the number (a
+    // variable, a sum...), from the block panel.
+    let FieldAdd = null
+    let fieldWatch = 0
+    const dropFieldAdd = () => {
+        clearInterval(fieldWatch)
+        FieldAdd?.remove()
+        FieldAdd = null
+    }
+    let pressedField = null
+    const onFieldDown = (event) => {
+        pressedField = null
+        if (!isOn() || FieldAdd?.contains(event.target)) return
+        const field = event.target.closest?.('.blocklyEditableField, .blocklyEditableText')
+        if (!field || !Canvas.contains(field)) return
+        const block = workspace.getBlockById(field.closest('[data-id]')?.dataset.id)
+        const connection = block?.isShadow() && block.outputConnection?.targetConnection
+        if (connection) pressedField = { field, connection }
+    }
+    const onFieldUp = () => {
+        const pressed = pressedField
+        pressedField = null
+        if (!pressed) return
+        // (the editor opens just after the press ends)
+        setTimeout(() => {
+            if (Blockly.WidgetDiv.isVisible()) showFieldAdd(pressed)
+        }, 60)
+    }
+    const showFieldAdd = ({ field, connection }) => {
+        dropFieldAdd()
+        const box = Canvas.getBoundingClientRect()
+        const at = field.getBoundingClientRect()
+        FieldAdd = el('button', 'field-add-button', lucide('puzzle', 16))
+        FieldAdd.type = 'button'
+        FieldAdd.append('Add Block')
+        // under the number, or over it near the bottom of the canvas
+        const below = at.bottom - box.top + 44 < box.height
+        FieldAdd.style.left = `${at.left - box.left}px`
+        FieldAdd.style.top = below ? `${at.bottom - box.top + 8}px` : `${at.top - box.top - 44}px`
+        FieldAdd.addEventListener('pointerdown', (event) => event.preventDefault())
+        FieldAdd.addEventListener('click', () => {
+            dropFieldAdd()
+            Blockly.WidgetDiv.hide()
+            slotMenu({ block: connection.getSourceBlock(), side: 'input', connection })
+        })
+        Canvas.append(FieldAdd)
+        // it goes when the editor does
+        fieldWatch = setInterval(() => {
+            if (!Blockly.WidgetDiv.isVisible()) dropFieldAdd()
+        }, 150)
+    }
+    document.addEventListener('pointerdown', onFieldDown, true)
+    document.addEventListener('pointerup', onFieldUp, true)
+
     // Right-click is off while the menu is on: everything its menus had is
     // in the rings, the View ring and the Select bar.
     const noRightClick = (event) => {
@@ -2422,6 +2477,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         workspace.removeChangeListener(onCreate)
         document.removeEventListener('pointerdown', onPress, true)
         document.removeEventListener('pointerdown', onNoteDown, true)
+        document.removeEventListener('pointerdown', onFieldDown, true)
+        document.removeEventListener('pointerup', onFieldUp, true)
+        dropFieldAdd()
         for (const type of ['pointerdown', 'pointerup', 'mousedown', 'contextmenu']) {
             Canvas.removeEventListener(type, noRightClick, true)
         }
