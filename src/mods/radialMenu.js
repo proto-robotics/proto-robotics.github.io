@@ -45,6 +45,8 @@ const LUCIDE = {
     x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
     left: '<path d="m15 18-6-6 6-6"/>',
+    up: '<path d="m18 15-6-6-6 6"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
     right: '<path d="m9 18 6-6-6-6"/>',
     undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
     redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>',
@@ -541,6 +543,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      */
     const close = (options) => {
         openedBy?.classList.remove('is-open')
+        for (const Button of Column?.children ?? []) Button.classList.remove('is-open')
         openedBy = null
         Menu?.remove()
         Menu = null
@@ -591,9 +594,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }
         if (event.key === 'Escape') {
             close()
-        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key) && turnPage) {
             event.preventDefault()
-            turnPage?.(event.key === 'ArrowLeft' ? -1 : 1)
+            turnPage(event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1)
         }
     }
     document.addEventListener('keydown', onKey)
@@ -961,7 +964,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             // Devices, above Tidy Up and View, when it reaches across them
             let low = reach
             let high = box.height - reach
-            for (const Corner of [TopLeft, TidyButton, ViewButton]) {
+            for (const Corner of [TidyButton, ViewButton]) {
                 const corner = Corner?.getBoundingClientRect()
                 if (!corner?.width) continue
                 const from = corner.left - box.left
@@ -1077,21 +1080,26 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Canvas.append(Menu)
 
         /** The size of everything, from the canvas's size. */
+        // The wheel sits by the categories down the left, halfway down,
+        // with the pages before and after as smaller wheels above and
+        // below it, and the block under the pointer shown on its right.
         const measure = () => {
-            const { width, height } = Canvas.getBoundingClientRect()
-            // the tabs, then the preview of the block under the pointer
-            const top = 78 + PREVIEW_ROOM
+            const box = Canvas.getBoundingClientRect()
+            const { width, height } = box
+            const column = Column.getBoundingClientRect()
+            const edge = (column.width ? column.right - box.left : 0) + 24
+            // the wheel and the two smaller ones (0.4 of it) fit top to bottom
             const radius = Math.max(
                 110,
-                Math.min(260, (height - top - 20) / 2, (width - 32) / 2),
+                Math.min(230, (height - 24) / 3.7, (width - edge - 360) / 2),
             )
             return {
                 width,
                 height,
                 radius,
                 hub: radius * 0.32,
-                cx: width / 2,
-                cy: top + Math.max(radius, (height - top) / 2),
+                cx: edge + radius,
+                cy: height / 2,
             }
         }
 
@@ -1267,14 +1275,17 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             lastTab = page.tab.name
             Menu.style.setProperty('--colour', page.tab.colour)
             drawTabs()
+            for (const Button of Column.children) {
+                Button.classList.toggle('is-open', Button.dataset.tab === page.tab.name)
+            }
             const { width, radius, hub, cx, cy } = measure()
             Stage.replaceChildren()
 
-            // the page before and after, at the sides
+            // the page before, above, and the page after, below
             if (pages.length > 1) {
-                const sideRadius = radius * 0.5
-                const reach = radius + sideRadius + 28
-                const roomy = cx - reach - sideRadius * 0.4 >= 0
+                const sideRadius = radius * 0.4
+                const reach = radius + sideRadius + 6
+                const roomy = cy - reach - sideRadius >= -sideRadius * 0.35
                 ;[-1, 1].forEach((way) => {
                     const near = pages[(at + way + pages.length) % pages.length]
                     const Side = el(
@@ -1286,8 +1297,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                         'aria-label',
                         `${way < 0 ? 'Back' : 'Next'}: ${near.tab.name}`,
                     )
-                    Side.style.left = `${roomy ? cx + way * reach : way < 0 ? 30 : width - 30}px`
-                    Side.style.top = `${cy}px`
+                    Side.style.left = `${cx}px`
+                    Side.style.top = `${roomy ? cy + way * reach : cy + way * (radius + 30)}px`
                     if (roomy) {
                         const side = drawWheel(near, sideRadius, sideRadius * 0.42, false)
                         Side.append(side.Wheel)
@@ -1296,7 +1307,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     const Arrow = el(
                         'span',
                         'wheel-arrow',
-                        lucide(way < 0 ? 'left' : 'right', 26),
+                        lucide(way < 0 ? 'up' : 'down', 26),
                     )
                     Arrow.style.setProperty('--colour', near.tab.colour)
                     Side.append(Arrow)
@@ -1312,10 +1323,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             if (direction) {
                 main.Wheel.style.setProperty('--turn', `${direction * 18}deg`)
             }
-            const Preview = el('div', 'wheel-preview')
-            Preview.style.left = `${cx}px`
-            Preview.style.top = `${cy - radius - 12}px`
-            Preview.style.maxWidth = `${width - 32}px`
+            const Preview = el('div', 'wheel-preview wheel-preview--side')
+            Preview.style.left = `${cx + radius + 24}px`
+            Preview.style.top = `${cy}px`
+            Preview.style.maxWidth = `${width - (cx + radius + 24) - 24}px`
             Stage.append(main.Wheel, Preview)
 
             // pictures are sized once on the page, where they can be measured
@@ -1360,7 +1371,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     Preview.append(Picture)
                     fitPicture(
                         Picture.querySelector('svg'),
-                        Math.min(width - 56, 720),
+                        Math.min(width - (cx + radius + 24) - 48, 720),
                         PREVIEW_ROOM - 16,
                         1,
                     )
@@ -1701,7 +1712,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         )
         action('clipboard', 'Copy to Clipboard', () => {
             if (copyToClipboard(workspace, selectionTops())) {
-                showToast('success', 'On the clipboard', 'Find it in Add Block.')
+                showToast('success', 'On the clipboard', 'Find it under Clipboard on the left.')
             }
             stopSelecting()
         })
@@ -1771,7 +1782,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     colour: CLIPBOARD_COLOUR,
                     act: doThen(() => {
                         if (copyToClipboard(workspace, [block])) {
-                            showToast('success', 'On the clipboard', 'Find it in Add Block.')
+                            showToast('success', 'On the clipboard', 'Find it under Clipboard on the left.')
                         }
                     }),
                 },
@@ -2015,8 +2026,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      * A button on the canvas that opens a ring from itself; pressed again
      * while it is open, it closes it.
      */
-    const TopLeft = el('div', 'canvas-top-left')
-    Canvas.append(TopLeft)
     const canvasButton = (className, html, label, open, side, Parent = Canvas) => {
         const Button = el('button', `canvas-ring-button ${className}`, html)
         Button.type = 'button'
@@ -2039,14 +2048,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         Parent.append(Button)
         return Button
     }
-    const AddButton = canvasButton(
-        'canvas-add-button',
-        `<span class="canvas-button-badge">${lucide('puzzle', 22)}</span><span>Add Block</span>`,
-        'Add Block',
-        categoriesMenu,
-        'below',
-        TopLeft,
-    )
     // (Devices is the editor's own button, bottom left, as without the menu)
 
     // The categories in a column down the left, like the toolbox's tabs
@@ -2054,37 +2055,57 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     const Column = el('nav', 'canvas-categories')
     Column.setAttribute('aria-label', 'Block categories')
     Canvas.append(Column)
+    const columnButton = (name, colour, picture, act) => {
+        const Button = el('button', 'canvas-category')
+        Button.type = 'button'
+        Button.dataset.tab = name
+        Button.style.setProperty('--colour', colour)
+        Button.append(picture, el('span'))
+        Button.lastChild.textContent = name
+        Button.addEventListener('click', () => {
+            // a press on the category the wheel is on closes it
+            if (Button.closedMenu) {
+                Button.closedMenu = false
+                return
+            }
+            act()
+        })
+        Column.append(Button)
+        return Button
+    }
+    /** Opens the block wheel on a tab (a category, or the clipboard). */
+    const openWheel = (name, Button) => {
+        const tabs = tabsFor(null)
+        if (!tabs.some((tab) => tab.name === name)) {
+            showToast('info', 'The clipboard is empty', 'Put a block on it from its ring: More, then Clipboard.')
+            return
+        }
+        wheel(tabs, (block) => {
+            close()
+            placeMiddle(block)
+        }, { start: name })
+        openedBy = Button
+    }
     const fillColumn = () => {
         Column.replaceChildren()
         for (const category of categories()) {
-            const Button = el('button', 'canvas-category')
-            Button.type = 'button'
-            Button.style.setProperty('--colour', category.colour)
             const icon = categoryLooks[category.name]?.icon
-            if (icon) {
-                const Image = el('img')
-                Image.src = icon
-                Image.alt = ''
-                Button.append(Image)
-            }
-            Button.append(el('span'))
-            Button.lastChild.textContent = category.name
-            Button.addEventListener('click', () => {
-                if (Button.closedMenu) {
-                    Button.closedMenu = false
-                    return
-                }
-                const tabs = tabsFor(null)
-                if (!tabs.some((tab) => tab.name === category.name)) return
-                wheel(tabs, (block) => {
-                    close()
-                    placeMiddle(block)
-                }, { start: category.name })
-                openedBy = Button
-                Button.classList.add('is-open')
-            })
-            Column.append(Button)
+            const Image = el('img')
+            Image.src = icon ?? ''
+            Image.alt = ''
+            const Button = columnButton(category.name, category.colour, Image, () =>
+                openWheel(category.name, Button),
+            )
         }
+        Column.append(el('hr'))
+        const Clip = columnButton('Clipboard', CLIPBOARD_COLOUR, el('span', 'canvas-category__glyph', lucide('clipboard', 20)), () =>
+            openWheel('Clipboard', Clip),
+        )
+        // a note on its own, in the middle of the canvas on screen
+        columnButton('Note', NOTE_COLOUR, el('span', 'canvas-category__glyph', lucide('note', 20)), () => {
+            close()
+            addNote(workspace).select?.()
+        })
     }
     // (the block list is there once the toolbox has drawn it)
     requestAnimationFrame(fillColumn)
@@ -2101,11 +2122,11 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     TidyButton.title = 'Tidy Up'
     TidyButton.setAttribute('aria-label', 'Tidy Up')
     // cleanUp lines the stacks up from the canvas's corner, which is under
-    // Add Block and Devices: the view then moves so they start below them
+    // the categories: the view then moves so they start right of them
     TidyButton.addEventListener('click', () => {
         workspace.cleanUp()
-        const top = TopLeft.getBoundingClientRect().bottom
         const canvas = Canvas.getBoundingClientRect()
+        const top = canvas.top + 4
         const scale = workspace.scale
         const first = workspace.getTopBlocks(true)[0]
         if (!first) return
@@ -2174,7 +2195,6 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             Canvas.removeEventListener(type, noRightClick, true)
         }
         document.removeEventListener('pointerup', onNoteUp, true)
-        TopLeft.remove()
         Column.remove()
         ViewButton.remove()
         TidyButton.remove()
