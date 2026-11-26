@@ -568,119 +568,55 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     /** The ghost's box for a slot, in workspace units. */
     const GHOST = { w: 170, h: 40 }
     const slotBox = ({ block, side, connection }) => {
-        // inside a C-shape: in its mouth; in an empty socket: over it
-        if (side === 'inside') {
-            return { x: connection.x, y: connection.y, w: GHOST.w, h: GHOST.h * 0.8 }
-        }
+        const { left, top, right, bottom } = block.getBoundingRectangleWithoutChildren()
+        // in an empty socket: over it
         if (side === 'input') {
             return { x: connection.x - 2, y: connection.y - 2, w: 34, h: 30 }
         }
-        const { left, top, bottom } = block.getBoundingRectangleWithoutChildren()
+        // inside a C-shape: within its mouth, clear of its arms
+        if (side === 'inside') {
+            const room = right - connection.x - 14
+            return {
+                x: connection.x + 4,
+                y: connection.y + 3,
+                w: Math.max(60, Math.min(GHOST.w, room)),
+                h: GHOST.h - 8,
+            }
+        }
+        // over or under: as wide as the block it goes by (within reason)
+        const w = Math.max(100, Math.min(GHOST.w, right - left))
         return {
             x: left,
-            y: side === 'after' ? bottom : top - GHOST.h,
-            w: GHOST.w,
-            h: GHOST.h,
+            y: side === 'after' ? bottom + 3 : top - GHOST.h - 3,
+            w,
+            h: GHOST.h - 4,
         }
     }
     /**
-     * A block from the (hidden) block list with the shape a slot takes: a
-     * stacking block for a gap, inside or by a stack (none with a mouth of
-     * its own), a round one for a socket. The shortest, so it reads as "a
-     * block" and not a particular one.
-     */
-    const ghostShapeFor = (slot) => {
-        // a socket gets a small pill its own size (a whole round block
-        // would lie over the words beside it)
-        if (slot.side === 'input') return null
-        const socket = false
-        const listed =
-            workspace.getToolbox()?.getFlyout?.()?.getWorkspace()?.getTopBlocks(false) ?? []
-        return (
-            listed
-                .filter((block) =>
-                    socket
-                        ? block.outputConnection
-                        : block.previousConnection &&
-                          block.nextConnection &&
-                          !block.inputList.some(
-                              (input) => input.type === Blockly.inputs.inputTypes.STATEMENT,
-                          ),
-                )
-                .sort((a, b) => a.getHeightWidth().width - b.getHeightWidth().width)[0] ?? null
-        )
-    }
-
-    /** Where a slot's new block would have its top left, in workspace units. */
-    const ghostOrigin = (slot, shape) => {
-        const pair =
-            slot.side === 'after'
-                ? [slot.block.nextConnection, shape.previousConnection]
-                : slot.side === 'before'
-                  ? [slot.block.previousConnection, shape.nextConnection]
-                  : slot.side === 'inside'
-                    ? [slot.connection, shape.previousConnection]
-                    : [slot.connection, shape.outputConnection]
-        const offset = pair[1].getOffsetInBlock()
-        return { x: pair[0].x - offset.x, y: pair[0].y - offset.y }
-    }
-
-    /**
-     * The ghost: the outline of a block of the slot's shape, see-through
-     * and dashed, where the new block's connection would meet the slot,
-     * with a + on it. A plain box where no such block is listed.
+     * The ghost: a plain see-through block, dashed, with a + in the middle,
+     * where the new block goes (a pill on an empty socket).
      */
     const showGhost = (slot) => {
         dropGhost()
         const canvas = Canvas.getBoundingClientRect()
-        const shape = ghostShapeFor(slot)
-        const outline = shape?.pathObject?.svgPath
-        if (!shape || !outline) {
-            const box = slotBox(slot)
-            const at = Blockly.utils.svgMath.wsToScreenCoordinates(
-                workspace,
-                new Blockly.utils.Coordinate(box.x, box.y),
-            )
-            Ghost = el(
-                'div',
-                slot.side === 'input' ? 'block-ghost block-ghost--socket' : 'block-ghost',
-                lucide('plus', slot.side === 'input' ? 14 : 20),
-            )
-            Object.assign(Ghost.style, {
-                left: `${at.x - canvas.left}px`,
-                top: `${at.y - canvas.top}px`,
-                width: `${box.w * workspace.scale}px`,
-                height: `${box.h * workspace.scale}px`,
-            })
-            Canvas.append(Ghost)
-            return
-        }
-        Ghost = el('div', 'block-ghost block-ghost--shape')
-        const svg = document.createElementNS(SVG_NS, 'svg')
-        const path = document.createElementNS(SVG_NS, 'path')
-        path.setAttribute('d', outline.getAttribute('d'))
-        svg.append(path)
-        Ghost.append(svg, el('span', 'block-ghost__plus', lucide('plus', 18)))
-        Canvas.append(Ghost)
-        // measured on the page, in the block's own units
-        const bbox = path.getBBox()
-        const pad = 3
-        const box = [bbox.x - pad, bbox.y - pad, bbox.width + pad * 2, bbox.height + pad * 2]
-        svg.setAttribute('viewBox', box.join(' '))
-        const origin = ghostOrigin(slot, shape)
+        const box = slotBox(slot)
         const at = Blockly.utils.svgMath.wsToScreenCoordinates(
             workspace,
-            new Blockly.utils.Coordinate(origin.x + box[0], origin.y + box[1]),
+            new Blockly.utils.Coordinate(box.x, box.y),
         )
-        const scale = workspace.scale
+        const socket = slot.side === 'input'
+        Ghost = el(
+            'div',
+            socket ? 'block-ghost block-ghost--socket' : 'block-ghost',
+            lucide('plus', socket ? 14 : 20),
+        )
         Object.assign(Ghost.style, {
             left: `${at.x - canvas.left}px`,
             top: `${at.y - canvas.top}px`,
-            width: `${box[2] * scale}px`,
-            height: `${box[3] * scale}px`,
+            width: `${box.w * workspace.scale}px`,
+            height: `${box.h * workspace.scale}px`,
         })
-        svg.setAttribute('width', String(box[2] * scale))
-        svg.setAttribute('height', String(box[3] * scale))
+        Canvas.append(Ghost)
     }
     const onKey = (event) => {
         if (!Menu) {

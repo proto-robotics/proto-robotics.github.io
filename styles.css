@@ -3432,42 +3432,6 @@
         border-radius: 999px;
     }
 
-    /* shaped like a block: its outline, see-through and dashed */
-    .block-ghost.block-ghost--shape {
-        border: none;
-        border-radius: 0;
-        background: none;
-        animation: none;
-    }
-
-    .block-ghost--shape svg {
-        position: absolute;
-        inset: 0;
-        overflow: visible;
-    }
-
-    .block-ghost--shape path {
-        fill: rgba(52, 178, 125, 0.22);
-        stroke: #34b27d;
-        stroke-width: 2.5px;
-        stroke-dasharray: 6 4;
-        vector-effect: non-scaling-stroke;
-        animation: ghost-shape-breathe 900ms ease-in-out infinite alternate;
-    }
-
-    @keyframes ghost-shape-breathe {
-        to {
-            fill: rgba(52, 178, 125, 0.4);
-        }
-    }
-
-    .block-ghost__plus {
-        position: relative;
-        display: grid;
-        place-items: center;
-        color: #1f7d55;
-    }
-
     @keyframes ghost-breathe {
         to {
             background: rgba(52, 178, 125, 0.32);
