@@ -176,23 +176,54 @@ const shortestWay = (starts, ends, rectangles) => {
     }
 }
 
-/** A smooth curve through points (Catmull-Rom, as cubic Beziers), as a path. */
+/** How round a link's turns are, at most (workspace units). */
+const TURN_RADIUS = 30
+
+/**
+ * A path through points: straight runs, with each turn rounded (no more
+ * than halfway along the runs either side), so it never swings out past
+ * the way it goes, however long the runs are.
+ */
 const curveThrough = (points) => {
-    if (points.length < 3) {
-        return `M ${points[0].x} ${points[0].y} L ${points[1].x} ${points[1].y}`
-    }
     let d = `M ${points[0].x} ${points[0].y}`
-    for (let i = 0; i < points.length - 1; i++) {
-        const p0 = points[i - 1] ?? points[i]
-        const p1 = points[i]
-        const p2 = points[i + 1]
-        const p3 = points[i + 2] ?? p2
-        const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 }
-        const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 }
-        d += ` C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${p2.x} ${p2.y}`
+    for (let i = 1; i < points.length - 1; i++) {
+        const before = points[i - 1]
+        const at = points[i]
+        const after = points[i + 1]
+        const toward = (p, length) => {
+            const gap = distance(at, p) || 1
+            return { x: at.x + ((p.x - at.x) * length) / gap, y: at.y + ((p.y - at.y) * length) / gap }
+        }
+        const radius = Math.min(TURN_RADIUS, distance(at, before) / 2, distance(at, after) / 2)
+        const enter = toward(before, radius)
+        const leave = toward(after, radius)
+        d += ` L ${enter.x} ${enter.y} Q ${at.x} ${at.y} ${leave.x} ${leave.y}`
     }
-    return d
+    const last = points[points.length - 1]
+    return `${d} L ${last.x} ${last.y}`
 }
+
+/** How many points a drawn link is kept as, to move it smoothly. */
+const SAMPLES = 48
+/** A path element to measure curves with (never on the page). */
+const measurer = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+/** Points evenly along a path. */
+const sampleCurve = (d) => {
+    measurer.setAttribute('d', d)
+    const length = measurer.getTotalLength()
+    return Array.from({ length: SAMPLES }, (_, i) => {
+        const point = measurer.getPointAtLength((length * i) / (SAMPLES - 1))
+        return { x: point.x, y: point.y }
+    })
+}
+/** How far apart two drawings of a link are, on average. */
+const meanGap = (a, b) => a.reduce((sum, point, i) => sum + distance(point, b[i]), 0) / a.length
+/** A way between two drawings: t from 0 (a) to 1 (b). */
+const between = (a, b, t) => a.map((point, i) => ({ x: point.x + (b[i].x - point.x) * t, y: point.y + (b[i].y - point.y) * t }))
+/** A link that changes more than this (on average) slides to its new way. */
+const JUMP = 22
+/** How long the slide takes, in ms. */
+const SLIDE_MS = 260
 
 /** How far a link keeps from the blocks it goes round. */
 const LINK_CLEARANCE = 14
@@ -403,10 +434,15 @@ export const startNotes = (workspace, onChange) => {
         )
 
     /** Draws every link again; drops the links whose note or block is gone. */
+    // what each link was last drawn as, and its slide if one is running
+    const shown = new Map()
+    let slideFrame = 0
     const draw = () => {
         lines.replaceChildren()
         linesOver.replaceChildren()
         let dropped = false
+        let sliding = false
+        const now = performance.now()
         for (const [id, link] of links) {
             const note = workspace.getCommentById(id)
             const block = workspace.getBlockById(link.block)
@@ -491,25 +527,53 @@ export const startNotes = (workspace, onChange) => {
             const turns = way?.turns ?? []
             const to = way?.to ?? nearestOnEdge(by, from)
             const layer = inner ? linesOver : lines
-            const d = curveThrough([from, ...turns, to])
+            // A small change (a drag) is drawn as it is; a big one (the way
+            // flips round the other side of a block) slides there.
+            const target = sampleCurve(curveThrough([from, ...turns, to]))
+            let state = shown.get(id)
+            if (!state) {
+                state = { points: target, slide: null }
+            } else if (state.slide) {
+                state.slide.to = target
+            } else if (meanGap(state.points, target) > JUMP) {
+                state.slide = { from: state.points, to: target, start: now }
+            } else {
+                state.points = target
+            }
+            if (state.slide) {
+                const t = Math.min(1, (now - state.slide.start) / SLIDE_MS)
+                state.points = between(state.slide.from, state.slide.to, 1 - (1 - t) ** 3)
+                if (t >= 1) {
+                    state.slide = null
+                } else {
+                    sliding = true
+                }
+            }
+            shown.set(id, state)
+            const drawn = state.points
+            const d = `M ${drawn.map((point) => `${point.x} ${point.y}`).join(' L ')}`
+            const tips = [drawn[0], drawn[drawn.length - 1]]
             if (inner) {
                 // a white outline under it, to see it over the blocks
                 svg('path', { class: 'protoNoteLinkHalo', d }, layer)
-                for (const end of [from, to]) {
+                for (const end of tips) {
                     svg('circle', { class: 'protoNoteEndHalo', cx: end.x, cy: end.y, r: 6 }, layer)
                 }
             }
             svg('path', { class: 'protoNoteLink', d }, layer)
-            svg(
-                'circle',
-                { class: 'protoNoteEnd', cx: from.x, cy: from.y, r: 4 },
-                layer,
-            )
-            svg(
-                'circle',
-                { class: 'protoNoteEnd', cx: to.x, cy: to.y, r: 4 },
-                layer,
-            )
+            for (const end of tips) {
+                svg('circle', { class: 'protoNoteEnd', cx: end.x, cy: end.y, r: 4 }, layer)
+            }
+        }
+        // the drawings of links that are gone go too
+        for (const id of shown.keys()) {
+            if (!links.has(id)) shown.delete(id)
+        }
+        if (sliding && !slideFrame) {
+            slideFrame = requestAnimationFrame(() => {
+                slideFrame = 0
+                draw()
+            })
         }
         if (dropped) {
             onChange()
@@ -671,6 +735,7 @@ export const startNotes = (workspace, onChange) => {
     })
 
     return () => {
+        cancelAnimationFrame(slideFrame)
         refreshers.delete(workspace)
         cancelAnimationFrame(frame)
         parent.removeEventListener('pointermove', showHandle)
