@@ -67,6 +67,9 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 /** Wedges on a wheel; a category with more blocks has more pages. */
 const SLOTS = 8
 
+/** The room over the wheel for the block under the pointer, full size. */
+const PREVIEW_ROOM = 64
+
 /** The Change tab's colour: a grey, so it reads as no category. */
 const CHANGE_COLOUR = '#6B7280'
 
@@ -506,16 +509,17 @@ export const startRadialMenu = (workspace, Canvas) => {
         /** The size of everything, from the canvas's size. */
         const measure = () => {
             const { width, height } = Canvas.getBoundingClientRect()
-            const top = 78
+            // the tabs, then the preview of the block under the pointer
+            const top = 78 + PREVIEW_ROOM
             const radius = Math.max(
                 110,
-                Math.min(260, (height - top - 24) / 2, (width - 32) / 2),
+                Math.min(260, (height - top - 20) / 2, (width - 32) / 2),
             )
             return {
                 width,
                 height,
                 radius,
-                hub: radius * 0.36,
+                hub: radius * 0.32,
                 cx: width / 2,
                 cy: top + Math.max(radius, (height - top) / 2),
             }
@@ -591,8 +595,8 @@ export const startRadialMenu = (workspace, Canvas) => {
 
             const step = (2 * Math.PI) / SLOTS
             const middle = (hub + radius) / 2 + radius * 0.03
-            const tileWidth = radius * 0.58
-            const tileHeight = radius * 0.26
+            const tileWidth = radius * 0.6
+            const tileHeight = radius * 0.24
             const Slots = []
             for (let index = 0; index < SLOTS; index++) {
                 const angle = -Math.PI / 2 + index * step
@@ -607,9 +611,18 @@ export const startRadialMenu = (workspace, Canvas) => {
                 if (!item) {
                     continue
                 }
+                // on the big wheel the rows spread apart, so wide tiles at
+                // the top and bottom clear the slanted ones next to them
+                const out = big
+                    ? index % 4 === 0
+                        ? radius * 0.75
+                        : index % 2
+                          ? radius * 0.6
+                          : middle
+                    : middle
                 const Tile = el('span', 'wheel-tile')
-                Tile.style.left = `${radius + Math.cos(angle) * middle}px`
-                Tile.style.top = `${radius + Math.sin(angle) * middle}px`
+                Tile.style.left = `${radius + Math.cos(angle) * out}px`
+                Tile.style.top = `${radius + Math.sin(angle) * out}px`
                 Tile.style.setProperty('--delay', `${index * 18}ms`)
                 if (item.block) {
                     Tile.append(picture(item.block))
@@ -622,13 +635,53 @@ export const startRadialMenu = (workspace, Canvas) => {
                     }
                 }
                 Wheel.append(Tile)
-                Slots.push({ item, Wedge, Tile })
+                Slots.push({
+                    item,
+                    Wedge,
+                    Tile,
+                    x: Math.cos(angle) * out,
+                    y: Math.sin(angle) * out,
+                })
             }
 
             const Hub = el('div', 'wheel-hub')
             Hub.style.width = Hub.style.height = `${hub * 2}px`
             Wheel.append(Hub)
             return { Wheel, Hub, Slots, tileWidth, tileHeight }
+        }
+
+        /**
+         * Puts a block's tile as wide as its row of the wheel allows, so
+         * its words stay big enough to read: inside the rim, clear of the
+         * hub, and on its own half when it has a twin across the wheel (the
+         * top and bottom ones span the middle). A block longer than that
+         * shows its start and fades out where it is cut off.
+         */
+        const layTile = ({ Tile, x, y }, svg, radius, hub) => {
+            const PAD = 8
+            const pictureWidth = Number(svg.getAttribute('width'))
+            const height = Number(svg.getAttribute('height')) + PAD
+            const far = Math.abs(y) + height / 2
+            const rim = Math.sqrt(Math.max(0, (radius - 10) ** 2 - far ** 2))
+            let low = -rim
+            let high = rim
+            if (Math.abs(x) > 1) {
+                if (x > 0) low = 6
+                else high = -6
+                const near = Math.max(0, Math.abs(y) - height / 2)
+                if (near < hub + 8) {
+                    const clear = Math.sqrt((hub + 8) ** 2 - near ** 2)
+                    if (x > 0) low = Math.max(low, clear)
+                    else high = Math.min(high, -clear)
+                }
+            }
+            const width = Math.min(pictureWidth + PAD, high - low)
+            const left = Math.min(Math.max(x - width / 2, low), high - width)
+            const Frame = svg.parentElement
+            Frame.style.width = `${width - PAD}px`
+            Frame.classList.toggle('is-cropped', pictureWidth + PAD > width + 0.5)
+            Tile.style.left = `${radius + left + width / 2}px`
+            Tile.style.top = `${radius + y}px`
         }
 
         let direction = 0
@@ -682,15 +735,19 @@ export const startRadialMenu = (workspace, Canvas) => {
             if (direction) {
                 main.Wheel.style.setProperty('--turn', `${direction * 18}deg`)
             }
-            const Name = el('div', 'wheel-name')
-            main.Wheel.append(Name)
-            Stage.append(main.Wheel)
+            const Preview = el('div', 'wheel-preview')
+            Preview.style.left = `${cx}px`
+            Preview.style.top = `${cy - radius - 12}px`
+            Preview.style.maxWidth = `${width - 32}px`
+            Stage.append(main.Wheel, Preview)
 
             // pictures are sized once on the page, where they can be measured
-            for (const { Tile } of main.Slots) {
-                const svg = Tile.querySelector('.radial-block-picture svg')
+            const scale = Math.min(0.66, Math.max(0.5, radius / 390))
+            for (const slot of main.Slots) {
+                const svg = slot.Tile.querySelector('.radial-block-picture svg')
                 if (svg) {
-                    fitPicture(svg, main.tileWidth, main.tileHeight, 0.8)
+                    fitPicture(svg, Infinity, main.tileHeight, scale)
+                    layTile(slot, svg, radius, hub)
                 }
             }
             for (const Side of Stage.querySelectorAll('.wheel-side')) {
@@ -700,25 +757,36 @@ export const startRadialMenu = (workspace, Canvas) => {
                 }
             }
 
-            // the hub shows what is under the pointer; with nothing, the tab
+            // over the wheel, the block under the pointer at full size, so
+            // every word of it can be read; the hub shows the tab
             const showIn = (slot) => {
                 main.Slots.forEach((other) =>
                     other.Wedge.classList.toggle('is-hover', other === slot),
                 )
-                main.Hub.replaceChildren()
-                Name.hidden = !slot
+                main.Hub.replaceChildren(
+                    slot && !slot.item.block
+                        ? el('span', 'wheel-hub-glyph', lucide(slot.item.icon, hub * 0.8))
+                        : tabIcon(page.tab, hub * 0.95),
+                )
+                Preview.replaceChildren()
+                Preview.classList.toggle('is-hint', !slot)
                 if (!slot) {
-                    main.Hub.append(tabIcon(page.tab, hub * 0.9))
+                    Preview.textContent = page.tab.items.some((item) => item.block)
+                        ? 'Point at a block to see it. Click it, or drag it out.'
+                        : 'Pick a change.'
                     return
                 }
                 if (slot.item.block) {
                     const Picture = picture(slot.item.block)
-                    main.Hub.append(Picture)
-                    fitPicture(Picture.querySelector('svg'), hub * 1.75, hub * 1.1, 1)
-                    Name.textContent = blockName(slot.item.block)
+                    Preview.append(Picture)
+                    fitPicture(
+                        Picture.querySelector('svg'),
+                        Math.min(width - 56, 720),
+                        PREVIEW_ROOM - 16,
+                        1,
+                    )
                 } else {
-                    main.Hub.innerHTML = lucide(slot.item.icon, hub * 0.8)
-                    Name.textContent = slot.item.label
+                    Preview.textContent = slot.item.label
                 }
             }
             showIn(null)
