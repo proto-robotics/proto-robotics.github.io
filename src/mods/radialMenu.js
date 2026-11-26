@@ -35,6 +35,7 @@ import { clipboardStacks, copyToClipboard } from '../helpers/clipboardHelper'
 import { openCheatSheetDrawerEvent } from '../helpers/cheatSheetDrawerHelper'
 import { showToast } from '../helpers/toastHelper'
 import { toggleBlockDisabled } from './clickModes'
+import { dragLocks } from './mods'
 import { addNote, addNoteBy, noteLinked, unlinkNote } from './notes'
 import { insideLoop } from './stepBlocks'
 
@@ -1857,49 +1858,39 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /**
      * In select mode a press on a block only picks it (clickModes.js keeps
-     * the drag from Blockly). A press on a picked block that moves drags
-     * all the picked blocks along with the pointer, as one undo step, and
-     * the picks stay (a block picked in the middle of a stack comes out of
-     * it with the blocks under it, as a drag would take it).
+     * the drag from Blockly). A press on a block that moves ends Select and
+     * is an ordinary drag of that block, snapping and all, from where it
+     * was pressed: moving blocks is not picking them.
      */
     const dragPicks = (down) => {
         if (!SelectBar || down.button !== 0) return
-        const picked = hooks.multiselect?.()?.dragSelection_
-        let node = down.target.closest?.('.blocklyBlockCanvas [data-id]')
-        while (node && !picked?.has(node.dataset.id)) {
-            node = node.parentElement?.closest('[data-id]')
-        }
-        if (!node) return
-        let last = { x: down.clientX, y: down.clientY }
-        let moving = false
-        let group = null
+        if (!down.target.closest?.('.blocklyBlockCanvas [data-id]')) return
         const onMove = (move) => {
-            if (!moving) {
-                // (5: where clickModes stops taking it for a tap, so a press
-                // that moves is always one or the other)
-                if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 5) return
-                moving = true
-                Blockly.Events.setGroup(true)
-                group = Blockly.Events.getGroup()
-                for (const block of selectionTops()) {
-                    if (block.getParent()) block.unplug(false)
-                }
-            }
-            Blockly.Events.setGroup(group)
-            const scale = workspace.scale
-            const dx = (move.clientX - last.x) / scale
-            const dy = (move.clientY - last.y) / scale
-            last = { x: move.clientX, y: move.clientY }
-            for (const block of selectionTops()) block.moveBy(dx, dy)
-            Blockly.Events.setGroup(false)
+            if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 5) return
+            stop()
+            stopSelecting()
+            dragLocks.delete(workspace)
+            // the press again, where it began, now that Blockly may have it;
+            // the pointer's next moves carry the drag on
+            const under = document.elementFromPoint(down.clientX, down.clientY)
+            under?.dispatchEvent(
+                new PointerEvent('pointerdown', {
+                    bubbles: true,
+                    cancelable: true,
+                    composed: true,
+                    clientX: down.clientX,
+                    clientY: down.clientY,
+                    button: 0,
+                    buttons: 1,
+                    pointerId: move.pointerId,
+                    pointerType: move.pointerType,
+                    isPrimary: true,
+                }),
+            )
         }
         const stop = () => {
             document.removeEventListener('pointermove', onMove, true)
             document.removeEventListener('pointerup', stop, true)
-            if (moving) {
-                Blockly.Events.setGroup(false)
-                setTimeout(refreshSelectBar, 0)
-            }
         }
         document.addEventListener('pointermove', onMove, true)
         document.addEventListener('pointerup', stop, true)
@@ -1983,11 +1974,12 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             const doomed = selectionTops()
             stopSelecting()
             // one undo step for all of them (checkAndDelete would make a
-            // step of each)
+            // step of each, and heal each stack, keeping what was under)
             Blockly.Events.setGroup(true)
             try {
                 for (const block of doomed) {
-                    if (!block.isDisposed()) block.dispose(true, true)
+                    // (no heal: a pick is its block and all under it)
+                    if (!block.isDisposed()) block.dispose(false, true)
                 }
             } finally {
                 Blockly.Events.setGroup(false)
