@@ -435,6 +435,28 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     }
     let wasOn = isOn()
     showToolbox(!wasOn)
+    // The ? on each block (its cheatsheet entry) goes while the menu is
+    // on: Help in a block's ring opens the same entry, and the blocks are
+    // shorter without it. Only hidden, so it is back when the menu is off.
+    const flyoutWorkspace = () => workspace.getToolbox()?.getFlyout?.()?.getWorkspace()
+    const showHelpMarks = (on, shown) => {
+        if (!on) return
+        for (const block of on.getAllBlocks(false)) {
+            const field = block.getField('info_icon')
+            if (field && field.isVisible() !== shown) {
+                field.setVisible(shown)
+            }
+        }
+        Blockly.renderManagement.triggerQueuedRenders(on)
+    }
+    showHelpMarks(workspace, !wasOn)
+    const onCreate = (event) => {
+        if (isOn() && event.type === Blockly.Events.BLOCK_CREATE) {
+            showHelpMarks(workspace, false)
+        }
+    }
+    workspace.addChangeListener(onCreate)
+
     const watchBody = new MutationObserver(() => {
         if (isOn() === wasOn) {
             return
@@ -442,6 +464,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         wasOn = isOn()
         close()
         stopSelecting()
+        showHelpMarks(workspace, !wasOn)
+        showHelpMarks(flyoutWorkspace(), !wasOn)
         showToolbox(!wasOn)
     })
     watchBody.observe(document.body, {
@@ -455,8 +479,11 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      */
     const categories = () => {
         const flyoutBlocks = new Map()
-        const flyoutWorkspace = workspace.getToolbox()?.getFlyout?.()?.getWorkspace()
-        for (const block of flyoutWorkspace?.getTopBlocks(true) ?? []) {
+        const listed = flyoutWorkspace()
+        // the block list is drawn again now and then: its pictures go
+        // without the ? too
+        showHelpMarks(listed, false)
+        for (const block of listed?.getTopBlocks(true) ?? []) {
             if (!flyoutBlocks.has(block.type)) {
                 flyoutBlocks.set(block.type, block)
             }
@@ -1391,6 +1418,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     block = Blockly.serialization.blocks.append(state, workspace, {
                         recordUndo: false,
                     })
+                    // (no ?, like the blocks on the canvas)
+                    for (const part of block.getDescendants(false)) {
+                        part.getField('info_icon')?.setVisible(false)
+                    }
                     Blockly.renderManagement.triggerQueuedRenders(workspace)
                     if (!fits || fits(block)) {
                         const more = block.getNextBlock() ? ' (and the blocks under it)' : ''
@@ -2086,6 +2117,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             delete flyout.setVisible
         }
         workspace.removeChangeListener(onClick)
+        workspace.removeChangeListener(onCreate)
         document.removeEventListener('pointerdown', onPress, true)
         document.removeEventListener('pointerdown', onNoteDown, true)
         for (const type of ['pointerdown', 'pointerup', 'mousedown', 'contextmenu']) {
