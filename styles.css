@@ -3426,23 +3426,30 @@
         cursor: default;
     }
 
-    .canvas-categories .canvas-category.is-off:hover {
-        background: none;
-    }
-
-    .canvas-categories .canvas-category.is-off:hover img,
-    .canvas-categories .canvas-category.is-off:hover .canvas-category__glyph {
-        scale: none;
-    }
-
-    .canvas-categories .canvas-category:hover,
     .canvas-categories .canvas-category.is-open {
         background: color-mix(in srgb, var(--colour) 16%, #fff);
     }
 
-    .canvas-categories .canvas-category:hover img,
-    .canvas-categories .canvas-category:hover .canvas-category__glyph {
-        scale: 1.1;
+    /* the hover look only with a mouse: a finger's "hover" stays on the
+       category it first touched while a swipe moves the open one on */
+    @media (hover: hover) {
+        .canvas-categories .canvas-category:hover {
+            background: color-mix(in srgb, var(--colour) 16%, #fff);
+        }
+
+        .canvas-categories .canvas-category:hover img,
+        .canvas-categories .canvas-category:hover .canvas-category__glyph {
+            scale: 1.1;
+        }
+
+        .canvas-categories .canvas-category.is-off:hover {
+            background: none;
+        }
+
+        .canvas-categories .canvas-category.is-off:hover img,
+        .canvas-categories .canvas-category.is-off:hover .canvas-category__glyph {
+            scale: none;
+        }
     }
 
     /* a category's blocks in a grid, right of the column */
