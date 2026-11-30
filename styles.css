@@ -32,9 +32,7 @@
 
     button,
     input {
-        font:
-            14pt / 1.5 Monteserrat,
-            sans-serif;
+        font: inherit;
         color: var(--text);
     }
 }
@@ -82,8 +80,37 @@
         margin: 16px auto;
 
         &:hover {
-            background: var(--primary-red);
+            background: var(--offset-grey);
         }
+
+        &:active {
+            background: var(--secondary-red);
+            color: var(--bg);
+        }
+    }
+
+    input[type='file']::file-selector-button,
+    input[type='file']::-webkit-file-upload-button {
+        font: inherit;
+        color: inherit;
+        border: none;
+        border-radius: 8px;
+        padding: 4px 8px;
+        margin-right: 8px;
+        background: var(--primary-red);
+        cursor: pointer;
+    }
+
+    input[type='file']::file-selector-button:hover,
+    input[type='file']::-webkit-file-upload-button:hover {
+        background: var(--secondary-red);
+        color: var(--bg);
+    }
+
+    input[type='file']::file-selector-button:active,
+    input[type='file']::-webkit-file-upload-button:active {
+        background: var(--offset-grey);
+        color: var(--text);
     }
 
     dialog.popup-dialog {
