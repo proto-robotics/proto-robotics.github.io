@@ -135,7 +135,7 @@ export default (toolbox) => {
                                 blockDescriptionDictionary[block.type],
                             )
                         }
-                    }, 1000)
+                    }, 500)
                 })
 
                 svgRoot.addEventListener('mouseleave', () => {
