@@ -28,6 +28,17 @@ export class ProtoToolbox extends ContinuousToolbox {
         super.onClick_(e)
     }
 
+    /**
+     * The plugin refreshes its flyout 100ms after it is asked to (a device
+     * added, the editor attached); an editor destroyed within that time
+     * had the refresh run on its disposed flyout, which threw and left
+     * Blockly's events switched off for the next editor on the page.
+     */
+    dispose() {
+        clearTimeout(this.refreshDebouncer)
+        super.dispose()
+    }
+
     /** @returns {boolean} Whether the flyout is showing. */
     isFlyoutOpen() {
         return Boolean(this.getFlyout()?.isVisible())
