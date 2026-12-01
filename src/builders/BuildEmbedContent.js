@@ -22,6 +22,9 @@ import { setDrawerOpen, toggleDrawer } from '../helpers/drawerHelper'
  *   proto-ide:change     { code, blockTypes, state } after every edit. In
  *                        line mode `state` is the source and blockTypes [].
  *   proto-ide:escape     Escape was pressed inside the editor.
+ *   proto-ide:send       { ok, brain } or { ok, reason } after every press
+ *                        of Send to Brain (the same detail as the window
+ *                        event of that name; buildBrainButton.js).
  * Accepted from the parent:
  *   proto-ide:task       { goal, markdown, requiredBlocks, hints,
  *                        projectName } fills the task panel beside the
@@ -49,6 +52,7 @@ export const embedMessage = {
     clear: 'proto-ide:clear',
     cheatsheet: 'proto-ide:cheatsheet',
     escape: 'proto-ide:escape',
+    send: 'proto-ide:send',
 }
 
 /**
@@ -337,6 +341,12 @@ export default async (toolbox, options = {}) => {
         onChange: (detail) => post({ type: embedMessage.change, ...detail }),
         onEscape: () => post({ type: embedMessage.escape }),
     })
+
+    // a send's outcome goes to the parent too, which cannot hear the
+    // iframe's own window events
+    window.addEventListener(embedMessage.send, (event) =>
+        post({ type: embedMessage.send, ...event.detail }),
+    )
 
     window.addEventListener('message', (event) => {
         if (event.source !== window.parent || !event.data?.type) {
