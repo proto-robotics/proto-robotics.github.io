@@ -35,7 +35,27 @@ import { mountEditor, make, kit } from './proto-ide.js'
 const editor = await mountEditor(container, { toolbox: ['Motor', 'Time'] })
 ```
 
-`src/lib.js` documents every option and what `mountEditor` returns.
+`src/lib.js` documents every option and what `mountEditor` returns. Three
+options shape the editor for a child in a lesson; all are off by default,
+so a mount without them is the IDE as it always was:
+
+| option | default | what it does |
+|---|---|---|
+| `chrome` | `'full'` | `'lesson'`: the toolbar holds Send to Brain first and largest (56px) with a line under it that says what a press does next ("First time: connect the brain"), Undo, and Clear (which asks first), with the blocks-left count as grey text ("1 block left"). No project name, Export, Import, Cheatsheet, Disable or Note. Every number, dropdown and other tappable field gets a 44 by 44px place to tap at `startScale`; the toolbox's flyout folds after a block is dragged out of it; the Devices pop-up has a Done button and asks before removing a device. |
+| `startScale` | `0.65` | The blocks' starting zoom. The toolbox's flyout keeps its own. |
+| `fitOnLoad` | `false` | After every `load()`, zoom (never past `startScale`) and scroll so the whole program sits in the free part of the canvas, 24px clear of the toolbox, its flyout, and whatever is over the canvas (pills, drawer tabs, the host's own tabs). In the lesson chrome a program that does not fit beside the open flyout folds it first. `editor.fit()` does the same on demand. |
+
+`docs/lesson-mount.md` has the options PROTO Learn should pass.
+
+### Numbers
+
+A tap on any number on a block opens the editor's number pad
+(`src/mods/numberPad.js`), on every device, titled with what the number is
+and its range ("Power, 0 to 100"); Done clamps into the range with a toast
+("Power goes up to 100, so it is 100"). Ranges belong to a block library's
+number slots: `kit.num(name, default, min, max, step)`, or
+`kit.num(name, default, range)` with a range object (`kit.ranges.power`,
+`.seconds`, `.degrees`, `.times`) or a function of the block (`kit.byUnit`).
 
 ## Events
 
