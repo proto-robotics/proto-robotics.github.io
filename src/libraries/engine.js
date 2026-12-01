@@ -387,6 +387,38 @@ export const usesDevices = (set, { toolbox, blocks }) => {
     )
 }
 
+/**
+ * The device kinds a page's toolbox offers, for its Devices pop-up: those
+ * of the categories it keeps (`devices` on a category), of the categories
+ * of the blocks it keeps, and any kind named in `blocks`. Null when the
+ * toolbox is not narrowed: every kind of the set.
+ * @param {BlockSet} set
+ * @param {{toolbox?: string[], blocks?: string[]}} narrow
+ * @returns {string[]|null}
+ */
+export const toolboxDeviceKinds = (set, { toolbox, blocks } = {}) => {
+    if (!toolbox && !blocks) {
+        return null
+    }
+    const kinds = new Set()
+    for (const category of set.categories) {
+        const kept = toolbox
+            ? toolbox.some((name) => name.toLowerCase() === category.name.toLowerCase())
+            : category.entries.some((entry) => blocks.includes(entry.name))
+        if (kept) {
+            for (const kind of category.devices ?? []) {
+                kinds.add(kind)
+            }
+        }
+    }
+    for (const type of blocks ?? []) {
+        if (type in set.deviceKinds) {
+            kinds.add(type)
+        }
+    }
+    return [...kinds]
+}
+
 // ---- the editor's block set --------------------------------------------------
 
 let active = null

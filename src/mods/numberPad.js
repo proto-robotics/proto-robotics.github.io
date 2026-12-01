@@ -182,13 +182,14 @@ export const openNumberPad = (field) => {
 
     /** The keyboard, while the pad is open. */
     const onKeyDown = (event) => {
-        const typed = {
-            Backspace: 'delete',
-            Delete: 'delete',
-            ArrowUp: 'more',
-            ArrowDown: 'less',
-            ',': '.',
-        }[event.key] ?? event.key
+        const typed =
+            {
+                Backspace: 'delete',
+                Delete: 'delete',
+                ArrowUp: 'more',
+                ArrowDown: 'less',
+                ',': '.',
+            }[event.key] ?? event.key
         if (event.key === 'Enter') {
             done()
         } else if (event.key === 'Escape') {

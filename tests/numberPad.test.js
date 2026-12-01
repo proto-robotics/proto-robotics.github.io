@@ -22,6 +22,9 @@ import {
 } from '../src/helpers/numberEntry'
 import { openNumberPad, openPad, rangeOfField } from '../src/mods/numberPad'
 
+// the first workspace on the page takes seconds to build in jsdom
+vi.setConfig({ testTimeout: 30000 })
+
 beforeAll(() => {
     defineBlocks()
     injectMods()

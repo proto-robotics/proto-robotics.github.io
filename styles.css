@@ -1010,10 +1010,13 @@
 
     /* "You have N blocks left.", centred above the canvas when a block cap
        is set, as in Blockly's max-blocks demo. */
-    #block-capacity {
+    /* centred on the canvas left free by the toolbox and its flyout
+       (blockCapacityHelper.js sets the three numbers as the workspace
+       lays itself out), under them in the phone layout */
+    #block-capacity.on-canvas {
         position: absolute;
-        top: 12px;
-        left: 50%;
+        top: calc(var(--free-top, 0px) + 12px);
+        left: calc(var(--free-left, 0px) + var(--free-width, 100%) / 2);
         transform: translateX(-50%);
         z-index: 800;
         /* it only tells; a press on a block under it reaches the block */
@@ -1873,6 +1876,110 @@
         background: rgba(0, 0, 0, 0.22) !important;
     }
 
+    /* the blocks-left count in the lesson toolbar: grey words, not a pill */
+    #block-capacity.in-toolbar {
+        margin-left: auto;
+        padding: 0 4px;
+        color: var(--text-muted);
+        font-size: 15px;
+        font-weight: 600;
+        white-space: nowrap;
+
+        &.over {
+            animation: capacity-text-flash 0.6s ease;
+        }
+    }
+
+    @keyframes capacity-text-flash {
+        0%,
+        40% {
+            color: var(--red-dark);
+        }
+        100% {
+            color: var(--text-muted);
+        }
+    }
+
+    /* ---------- the Devices pop-up in the lesson chrome ----------
+       A big Done at the bottom right; each card's remove x in its corner,
+       away from the name, asking first. */
+    .devices-done-row {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 16px;
+    }
+
+    button.devices-done {
+        min-width: 140px;
+        height: 56px;
+        padding: 0 28px;
+        border: 1px solid var(--green-dark);
+        background: var(--green-dark);
+        box-shadow: 0 3px 0 #004a44;
+        color: #fff;
+        font-size: 18px;
+    }
+
+    .toolbox-device.remove-in-corner {
+        position: relative;
+    }
+
+    .toolbox-device-remove.in-corner {
+        position: absolute;
+        top: -12px;
+        right: -12px;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: 2px solid #fff;
+        border-radius: 50%;
+        font-size: 18px;
+        line-height: 1;
+        z-index: 1;
+    }
+
+    .toolbox-device-ask {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.96);
+        z-index: 2;
+
+        p {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 700;
+        }
+    }
+
+    .toolbox-device-ask-buttons {
+        display: flex;
+        gap: 8px;
+
+        button {
+            min-height: 44px;
+            padding: 0 18px;
+            font-size: 15px;
+        }
+
+        button.toolbox-device-confirm {
+            background: var(--red-dark);
+            box-shadow: 0 3px 0 #7d2a33;
+            color: #fff;
+        }
+
+        button.toolbox-device-keep {
+            border: 1px solid var(--line-strong);
+            background: #fff;
+            box-shadow: 0 3px 0 var(--line-strong);
+        }
+    }
+
     /* ---------- the number pad ----------
        What a tap on a number opens (mods/numberPad.js), in Blockly's
        drop-down layer under the number: a title and range, the number with
@@ -2494,6 +2601,84 @@
         input[type='text'] {
             flex: 1 1 140px;
             max-width: 260px;
+        }
+    }
+
+    /* ---------- the lesson chrome (chrome: 'lesson' in src/lib.js) ----------
+       Send to Brain first and largest, with what a press does next under
+       it; Undo and Clear at 48px; the blocks-left count at the far end. */
+    body.embed-lesson tool-bar.lesson-toolbar {
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 16px 10px;
+    }
+
+    .brain-send {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+    }
+
+    body.embed-lesson tool-bar button#brain-button {
+        min-width: 200px;
+        height: 56px;
+        padding: 0 28px;
+        border: 1px solid var(--blue-dark);
+        background: var(--blue-dark);
+        box-shadow: 0 3px 0 #213f63;
+        color: #fff;
+        font-size: 19px;
+    }
+
+    body.embed-lesson tool-bar button#brain-button:disabled {
+        opacity: 0.7;
+    }
+
+    .brain-caption {
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.2;
+        color: var(--text-muted);
+        white-space: nowrap;
+    }
+
+    body.embed-lesson tool-bar button.undo-button,
+    body.embed-lesson tool-bar button.clear-button {
+        height: 48px;
+        padding: 0 20px;
+        font-size: 16px;
+    }
+
+    .undo-icon {
+        font-size: 20px;
+        line-height: 1;
+    }
+
+    /* Clear's question: two big answers side by side */
+    .clear-confirm-buttons {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 18px;
+
+        button {
+            min-height: 48px;
+            padding: 0 24px;
+            font-size: 16px;
+        }
+
+        button.clear-confirm-yes {
+            background: var(--red-dark);
+            box-shadow: 0 3px 0 #7d2a33;
+            color: #fff;
+        }
+
+        button.clear-confirm-no {
+            border: 1px solid var(--line-strong);
+            background: #fff;
+            box-shadow: 0 3px 0 var(--line-strong);
         }
     }
 

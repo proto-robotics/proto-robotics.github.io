@@ -23,12 +23,16 @@ import { cleanName, deviceKinds } from '../helpers/devicesHelper'
  * @param {object} [context]
  * @param {object[]} [context.devices] The program's devices, for a kind made
  *     from others (a drivetrain picks its motors from them).
+ * @param {boolean} [context.confirmRemove=false] The remove button sits in
+ *     the card's top right corner, away from the name, and asks first: the
+ *     card shows "Remove fan?" with Remove and Keep (the lesson chrome).
+ *     Otherwise it is beside the name and removes at once, as before.
  * @returns {HTMLElement}
  */
 export const deviceCard = (
     device,
     { onChange, onRemove, onHelp } = {},
-    { devices = [] } = {},
+    { devices = [], confirmRemove = false } = {},
 ) => {
     const kind = deviceKinds[device.kind]
     const change = onChange ?? (() => {})
@@ -48,7 +52,14 @@ export const deviceCard = (
     if (!device.name) {
         NameInput.setAttribute('aria-invalid', 'true')
     }
-    // the name is taken when typing stops, not on every keystroke
+    // the name is taken when typing stops, not on every keystroke; Return
+    // takes it too (the Devices pop-up also takes it when it closes)
+    NameInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault()
+            NameInput.dispatchEvent(new Event('change'))
+        }
+    })
     NameInput.addEventListener('change', () => {
         const name = cleanName(NameInput.value)
         if (name !== device.name) {
@@ -72,22 +83,65 @@ export const deviceCard = (
         }
     }
 
-    return div(
-        { class: 'toolbox-device', role: 'listitem' },
+    const what = device.name || kind.label
+    const RemoveButton =
+        onRemove &&
+        button(
+            '×',
+            {
+                type: 'button',
+                class: `toolbox-device-remove${confirmRemove ? ' in-corner' : ''}`,
+                'aria-label': `Remove ${what}`,
+                title: 'Remove',
+            },
+            on('click', () => (confirmRemove ? askToRemove() : onRemove())),
+        )
+
+    // "Remove fan?" over the card, with Remove and Keep
+    let Ask = null
+    const askToRemove = () => {
+        if (Ask) {
+            return
+        }
+        const KeepButton = button(
+            { type: 'button', class: 'toolbox-device-keep' },
+            'Keep',
+            on('click', () => {
+                Ask.remove()
+                Ask = null
+                RemoveButton.focus()
+            }),
+        )
+        Ask = div(
+            {
+                class: 'toolbox-device-ask',
+                role: 'alertdialog',
+                'aria-label': `Remove ${what}?`,
+            },
+            tag('p', `Remove ${what}?`),
+            div(
+                { class: 'toolbox-device-ask-buttons' },
+                button(
+                    { type: 'button', class: 'toolbox-device-confirm' },
+                    'Remove',
+                    on('click', () => onRemove()),
+                ),
+                KeepButton,
+            ),
+        )
+        Card.append(Ask)
+        KeepButton.focus()
+    }
+
+    const Card = div(
+        {
+            class: `toolbox-device${confirmRemove ? ' remove-in-corner' : ''}`,
+            role: 'listitem',
+        },
         div(
             { class: 'toolbox-device-head' },
             NameInput,
-            onRemove &&
-                button(
-                    '×',
-                    {
-                        type: 'button',
-                        class: 'toolbox-device-remove',
-                        'aria-label': `Remove ${device.name || kind.label}`,
-                        title: 'Remove',
-                    },
-                    on('click', onRemove),
-                ),
+            confirmRemove ? null : RemoveButton,
         ),
         div(
             { class: 'toolbox-device-fields' },
@@ -104,5 +158,7 @@ export const deviceCard = (
                     on('click', onHelp),
                 ),
         ),
+        confirmRemove ? RemoveButton : null,
     )
+    return Card
 }

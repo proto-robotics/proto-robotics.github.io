@@ -99,7 +99,10 @@ export const fitToRange = (value, range) => {
  * @param {number} value The slot's number now.
  * @returns {{text: string, fresh: boolean}}
  */
-export const startEntry = (value) => ({ text: formatNumber(Number(value)), fresh: true })
+export const startEntry = (value) => ({
+    text: formatNumber(Number(value)),
+    fresh: true,
+})
 
 /** @returns {number} The digits in a line of text. */
 const digitCount = (text) => text.replace(/[^0-9]/g, '').length
@@ -177,12 +180,17 @@ export const pressKey = (entry, key, range, current = 0) => {
         return { text: `-${text}`, fresh: false }
     }
     if (key === 'delete') {
-        return fresh ? { text: '', fresh: false } : { text: text.slice(0, -1), fresh: false }
+        return fresh
+            ? { text: '', fresh: false }
+            : { text: text.slice(0, -1), fresh: false }
     }
     if (key === 'less' || key === 'more') {
         const base = readEntry(text) ?? current
         const moved = base + (key === 'more' ? range.nudge : -range.nudge)
-        return { text: formatNumber(fitToRange(moved, range).value), fresh: true }
+        return {
+            text: formatNumber(fitToRange(moved, range).value),
+            fresh: true,
+        }
     }
     return entry
 }

@@ -9,6 +9,9 @@
  *       libraries: [make],          // the default: the real robot's blocks
  *       toolbox: ['Motor', 'Time'], // or blocks: ['motorSpin', 'wait']
  *       maxBlocks: 4,
+ *       chrome: 'lesson',           // a child's toolbar (or 'full')
+ *       startScale: 1.1,
+ *       fitOnLoad: true,
  *       onChange: ({ code, blockTypes, state }) => {},
  *   })
  *   editor.setTask({ goal, markdown, requiredBlocks, hints, projectName })
@@ -37,7 +40,13 @@ import { deviceCard } from './mods/deviceCard'
 import { cleanDevice, deviceKinds } from './helpers/devicesHelper'
 import { make } from './libraries/make/index'
 import * as kit from './libraries/kit'
-import { setBlockSet, splice, toolboxOf, usesDevices } from './libraries/engine'
+import {
+    setBlockSet,
+    splice,
+    toolboxDeviceKinds,
+    toolboxOf,
+    usesDevices,
+} from './libraries/engine'
 
 export { make, kit, splice }
 export { pythonGenerator } from 'blockly/python'
@@ -85,6 +94,27 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  *     whether the program is for the real robot (a sandbox's is not).
  * @param {boolean} [options.codePreview=false] Show the Python pane.
  * @param {boolean} [options.codeOpen=false] Start with the pane open.
+ * @param {'full'|'lesson'} [options.chrome='full'] The controls around the
+ *     blocks. `full` is the IDE's own: the project name, Send to Brain,
+ *     Export, Import, Cheatsheet and Clear, and Disable and Note on the
+ *     canvas. `lesson` is for a child in a lesson: Send to Brain first and
+ *     largest (56px) with a line under it that says what a press does
+ *     next ("First time: connect the brain"), Undo, and Clear, which asks
+ *     first; the blocks-left count as grey text in the toolbar ("1 block
+ *     left") instead of a pill on the canvas; no project name, Export,
+ *     Import, Cheatsheet, Disable or Note; every number, dropdown and other
+ *     tappable field 44 by 44px to tap at `startScale`; the toolbox's
+ *     flyout folds after a block is dragged out of it (a tap on a category
+ *     opens it again); and the Devices pop-up has a 56px Done button and
+ *     asks before a device is removed. The Task tab, the toolbox, the
+ *     Devices button and the zoom controls are the same in both.
+ * @param {number} [options.startScale] The blocks' starting zoom: 0.65,
+ *     the IDE's, unless given. The toolbox's flyout keeps its own.
+ * @param {boolean} [options.fitOnLoad=false] After every `load()`, zoom
+ *     (never past `startScale`) and scroll so the whole program sits in the
+ *     free part of the canvas, 24px clear of the toolbox and its flyout,
+ *     the pills and the tabs over the canvas (the host's own too), until
+ *     the learner first touches the canvas. `fit()` does it on demand.
  * @param {(detail: {code: string, blockTypes: string[], state: object}) => void} [options.onChange]
  * @param {() => void} [options.onEscape] Escape pressed inside the editor.
  * @returns {Promise<{
@@ -97,8 +127,10 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  *   tracedCode: (marker: string) => string,
  *   partBox: (blockId: string, name: string) => DOMRect|null,
  *   add: (state: object, clientX?: number, clientY?: number) => void,
+ *   fit: () => boolean,
  *   destroy: () => void,
- * }>} The mounted editor, once the workspace exists. `add` puts a saved
+ * }>} The mounted editor, once the workspace exists. After every Send to
+ *     Brain it dispatches `proto-ide:send` on the window (README.md). `add` puts a saved
  *     program's blocks into the workspace beside what is there (at a point
  *     on the screen, or under the existing blocks), and adds any of its
  *     devices the program does not have yet. `tracedCode(marker)` is the
@@ -121,6 +153,9 @@ export const mountEditor = async (
         send = true,
         codePreview = false,
         codeOpen = false,
+        chrome = 'full',
+        startScale,
+        fitOnLoad = false,
         onChange,
         onEscape,
     } = {},
@@ -154,6 +189,11 @@ export const mountEditor = async (
             issues,
             blockTypes: set.blockTypes,
             send,
+            chrome: view ? 'full' : chrome,
+            startScale,
+            fitOnLoad,
+            // the Devices pop-up lists the kinds this toolbox offers
+            devicesPopUp: { kinds: toolboxDeviceKinds(set, { toolbox, blocks }) },
         },
         { root, onChange, onEscape },
     )
@@ -175,6 +215,7 @@ export const mountEditor = async (
         partBox: api.partBox,
         tracedCode: api.getTracedCode,
         add: api.addBlocks,
+        fit: api.fit,
         destroy: () => {
             stopPhoneLayout()
             api.dispose()
