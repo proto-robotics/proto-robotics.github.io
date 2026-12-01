@@ -1884,6 +1884,7 @@
         --gap: 8px;
         display: grid;
         gap: var(--gap);
+        box-sizing: content-box;
         width: calc(var(--key) * 4 + var(--gap) * 3);
         padding: 8px;
         font-family: Montserrat, sans-serif;

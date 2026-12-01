@@ -145,8 +145,8 @@ describe('the pad on a workspace', () => {
         const spin = spinBlock()
         const field = slotField(spin, 'power')
         field.showEditor_()
-        const pad = openPad()?.element
-        expect(pad).not.toBeNull()
+        const pad = Blockly.DropDownDiv.getContentDiv().querySelector('.number-pad')
+        expect(pad).toBe(openPad()?.element)
         expect(pad.querySelector('.number-pad-title').textContent).toBe('Power')
         expect(pad.querySelector('.number-pad-range').textContent).toBe('0 to 100')
         // whole numbers from 0: no point and no minus key

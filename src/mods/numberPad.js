@@ -202,6 +202,10 @@ export const openNumberPad = (field) => {
         event.stopPropagation()
     }
 
+    // clearing the layer makes it anew, so its content element is only
+    // fetched after that
+    Blockly.DropDownDiv.hideWithoutAnimation()
+    Blockly.DropDownDiv.clearContent()
     const Content = Blockly.DropDownDiv.getContentDiv()
     /** Runs however the pad closes: Done, Escape, a tap outside. */
     const onHide = () => {
@@ -226,8 +230,6 @@ export const openNumberPad = (field) => {
         onHide()
     }
 
-    Blockly.DropDownDiv.hideWithoutAnimation()
-    Blockly.DropDownDiv.clearContent()
     Content.append(Pad)
     // the layer is at most 300px tall for a list; the pad is taller
     Content.style.maxHeight = 'none'
