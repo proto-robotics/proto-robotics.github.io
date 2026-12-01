@@ -1447,6 +1447,14 @@
         position: fixed;
         top: calc(var(--header-height, 60px) + 12px);
         right: 16px;
+        /* a host page with a .toast-stack of its own (PROTO Learn pins
+           its to the bottom) must not stretch the editor's down the
+           screen, each toast with it */
+        bottom: auto;
+        left: auto;
+        height: auto;
+        align-content: start;
+        align-items: start;
         z-index: 1000;
         display: grid;
         gap: 8px;
