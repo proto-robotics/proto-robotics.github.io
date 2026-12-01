@@ -179,7 +179,7 @@ describe("chrome: 'lesson'", () => {
         Blockly.Events.fire(new Create(block))
         Blockly.Events.fire(new Drag(block, true, []))
         Blockly.Events.fire(new Drag(block, false, []))
-        await wait(20)
+        await wait(100)
         expect(toolbox.isFlyoutOpen()).toBe(false)
 
         // a block already on the canvas, dragged, leaves the flyout alone
@@ -187,7 +187,7 @@ describe("chrome: 'lesson'", () => {
         expect(toolbox.isFlyoutOpen()).toBe(true)
         Blockly.Events.fire(new Drag(block, true, []))
         Blockly.Events.fire(new Drag(block, false, []))
-        await wait(20)
+        await wait(100)
         expect(toolbox.isFlyoutOpen()).toBe(true)
     })
 
@@ -198,7 +198,7 @@ describe("chrome: 'lesson'", () => {
         Blockly.Events.fire(new (Blockly.Events.get(Blockly.Events.BLOCK_CREATE))(block))
         Blockly.Events.fire(new (Blockly.Events.get(Blockly.Events.BLOCK_DRAG))(block, true, []))
         Blockly.Events.fire(new (Blockly.Events.get(Blockly.Events.BLOCK_DRAG))(block, false, []))
-        await wait(20)
+        await wait(100)
         expect(workspace.getToolbox().isFlyoutOpen()).toBe(true)
     })
 

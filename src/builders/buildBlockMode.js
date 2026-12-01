@@ -318,6 +318,15 @@ export default (
         await nextFrame()
         await nextFrame()
         fit()
+        // A host often opens the editor with an animation (a panel sliding
+        // or growing in), which moves the canvas without resizing it, so
+        // the fit is done again as it settles, until the canvas is touched.
+        for (const delay of [150, 300, 500]) {
+            await new Promise((resolve) => setTimeout(resolve, delay))
+            if (performance.now() < refitUntil) {
+                fit()
+            }
+        }
     }
     const stopRefitting = () => {
         refitUntil = 0

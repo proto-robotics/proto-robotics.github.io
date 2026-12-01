@@ -88,11 +88,15 @@ export const freeArea = (workspace) => {
     const absolute = metrics.getAbsoluteMetrics()
     const view = metrics.getViewMetrics()
     const bar = Scrollbar.scrollbarThickness ?? 0
+    // (the continuous toolbox's metrics move the view's left edge past the
+    // flyout without narrowing it, so its right edge is held to the SVG's)
     let free = {
         left: page.left + absolute.left,
         top: page.top + absolute.top,
-        right: page.left + absolute.left + view.width - bar,
-        bottom: page.top + absolute.top + view.height - bar,
+        right:
+            Math.min(page.right, page.left + absolute.left + view.width) - bar,
+        bottom:
+            Math.min(page.bottom, page.top + absolute.top + view.height) - bar,
     }
     if (typeof document.elementFromPoint !== 'function') {
         return free
