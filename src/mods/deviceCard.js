@@ -109,6 +109,7 @@ export const deviceCard = (
             on('click', () => {
                 Ask.remove()
                 Ask = null
+                RemoveButton.hidden = false
                 RemoveButton.focus()
             }),
         )
@@ -130,6 +131,7 @@ export const deviceCard = (
             ),
         )
         Card.append(Ask)
+        RemoveButton.hidden = true
         KeepButton.focus()
     }
 
