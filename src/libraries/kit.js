@@ -84,8 +84,77 @@ const numberShadow = (value) => {
     numberShadows.set(type, value)
     return type
 }
-/** A number slot with its default. */
-export const num = (name, value) => slot(name, 'Number', numberShadow(value))
+/**
+ * What a number slot may hold: the number pad (mods/numberPad.js) is titled
+ * with `title`, offers a point only when `step` has decimals and a minus
+ * only when `min` is below 0, steps by `nudge` with its - and + keys, and
+ * clamps what is typed into `min` to `max` on Done, saying so in a toast.
+ * Leave a bound out for none.
+ * @typedef {object} NumberRange
+ * @property {number} [min] The smallest number allowed.
+ * @property {number} [max] The largest number allowed.
+ * @property {number} [step] The finest step: 1 for whole numbers, 0.01 for
+ *     hundredths. Left out, any number.
+ * @property {number} [nudge] How far the pad's - and + keys move it.
+ * @property {string} [title] What the slot is, for the pad: "Power".
+ */
+
+/**
+ * The ranges the IDE's own blocks use, for a host's library to reuse.
+ * Power is a percent; a direction is picked with the block's dropdown, so
+ * no power or time goes below 0. Seconds stop at a minute: a longer one is
+ * almost always milliseconds typed by mistake (600000 seconds is a week).
+ */
+export const ranges = {
+    power: { min: 0, max: 100, step: 1, nudge: 10, title: 'Power' },
+    seconds: { min: 0, max: 60, step: 0.01, nudge: 1, title: 'Seconds' },
+    // ten turns of the shaft (or of each wheel)
+    degrees: { min: 0, max: 3600, step: 1, nudge: 90, title: 'Degrees' },
+    times: { min: 0, max: 1000, step: 1, nudge: 1, title: 'Times' },
+}
+
+/**
+ * The range of a timed block's amount slot, which its unit dropdown
+ * decides: seconds or degrees.
+ * @param {object} block The block the slot is on.
+ * @returns {NumberRange}
+ */
+export const byUnit = (block) =>
+    block.getFieldValue('unit') === 'degrees' ? ranges.degrees : ranges.seconds
+
+/**
+ * A range named with a title: `titled(ranges.power, 'Left power')`.
+ * @param {NumberRange} range
+ * @param {string} title
+ * @returns {NumberRange}
+ */
+export const titled = (range, title) => ({ ...range, title })
+
+/**
+ * A number slot with its default, and what it may hold: either
+ * `num('power', 50, 0, 100, 1)` (min, max, step), or a range
+ * (`num('power', 50, ranges.power)`), or a function of the block that
+ * returns one (`num('amount', 1, byUnit)`), for a slot whose range a
+ * dropdown decides. Left out, any number goes in.
+ * @param {string} name The slot's name.
+ * @param {number} value Its default.
+ * @param {...(number|NumberRange|((block: object) => NumberRange))} range
+ * @returns {object} A template part.
+ */
+export const num = (name, value, ...range) => {
+    const part = slot(name, 'Number', numberShadow(value))
+    if (!range.length || range[0] === undefined) {
+        return part
+    }
+    const [first, max, step] = range
+    return {
+        ...part,
+        numberRange:
+            typeof first === 'object' || typeof first === 'function'
+                ? first
+                : { min: first, max, step },
+    }
+}
 /** The Python of a number slot: what is in it, or 0 if it is empty. */
 export const val = (block, name) =>
     pythonGenerator.valueToCode(block, name, Order.NONE) || '0'

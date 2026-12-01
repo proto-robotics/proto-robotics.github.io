@@ -21,6 +21,7 @@ import {
 } from './categories.js'
 import { numberShadowTypes } from '../libraries/engine'
 import { ContinuousColumnFlyout, ContinuousRowFlyout } from './flyouts.js'
+import { installNumberPad } from './numberPad.js'
 import { ProtoRenderer } from './proto_renderer/proto_renderer.js'
 import { SEARCH_FIELD_KIND, SearchFieldInflater } from './searchField.js'
 import { registerStepBlocks } from './stepBlocks.js'
@@ -187,6 +188,9 @@ const capCountsRealBlocksOnly = () => {
 export function injectMods() {
     Blockly.blockRendering.register('proto_renderer', ProtoRenderer)
     quietTextFieldKeyboards()
+    // a tap on a number opens the number pad (numberPad.js), never a
+    // system prompt or keyboard
+    installNumberPad()
     capCountsRealBlocksOnly()
     // step blocks: a dashed edge, and only inside loops
     registerStepBlocks()
