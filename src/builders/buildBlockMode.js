@@ -51,7 +51,7 @@ import { lintBlocks } from '../mods/blockLinter'
 import { numberShadowTypes } from '../libraries/engine'
 import { UNKNOWN_BLOCK, UNKNOWN_VALUE, unknownMessage } from '../libraries/unknownBlocks'
 import { createIssuesDrawer } from '../helpers/issuesDrawerHelper'
-import { fitProgram } from '../helpers/fitHelper'
+import { fitProgram, fitsAt } from '../helpers/fitHelper'
 
 /** The workspace events after which the program is regenerated and saved. */
 const programChangeEvents = new Set([
@@ -286,12 +286,27 @@ export default (
     /** Until when a resize fits the program again (ms, performance.now). */
     let refitUntil = 0
     const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-    /** Fits the program in the free part of the canvas (fitHelper.js). */
-    const fit = () =>
-        fitProgram(
-            blocklyInstance.workspace,
-            blocklyInstance.startScale ?? blocklyInstance.workspace?.scale ?? 1,
-        )
+    /**
+     * Fits the program in the free part of the canvas (fitHelper.js). Where
+     * the flyout folds after a drag (the lesson chrome), a program that
+     * does not fit beside the open flyout at the starting zoom folds it
+     * first, rather than shrinking the blocks: on a 1080px iPad beside a
+     * lesson's task panel the flyout leaves the program about 330px.
+     * @returns {boolean} Whether there was a program to fit.
+     */
+    const fit = () => {
+        const workspace = blocklyInstance.workspace
+        const scale = blocklyInstance.startScale ?? workspace?.scale ?? 1
+        const toolbox = workspace?.getToolbox?.()
+        if (
+            closeFlyoutAfterDrag &&
+            toolbox?.isFlyoutOpen?.() &&
+            !fitsAt(workspace, scale)
+        ) {
+            toolbox.fold()
+        }
+        return fitProgram(workspace, scale)
+    }
     /**
      * Fits the program once it has been drawn, and again whenever the canvas
      * changes size in the next moments (the task drawer opening, the flyout

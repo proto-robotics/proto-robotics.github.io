@@ -208,6 +208,9 @@ export const openNumberPad = (field) => {
     Blockly.DropDownDiv.hideWithoutAnimation()
     Blockly.DropDownDiv.clearContent()
     const Content = Blockly.DropDownDiv.getContentDiv()
+    // the new layer is not yet marked as the editor's, which the library
+    // build's scoped stylesheet needs (blocklyHelper.js, setWidgetHost)
+    Content.parentElement?.classList.add('proto-ide-widgets')
     /** Runs however the pad closes: Done, Escape, a tap outside. */
     const onHide = () => {
         commit()

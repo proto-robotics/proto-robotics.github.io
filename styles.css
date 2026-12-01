@@ -1985,7 +1985,9 @@
        drop-down layer under the number: a title and range, the number with
        - and + steppers beside it, then a grid of 64px keys with Done tall
        at the right. Its buttons are the site's pills taken back to plain
-       square keys. */
+       square keys. It lives in Blockly's drop-down layer, which in the
+       library build sits on the host page's body, outside the editor's
+       root and its colour variables, so its colours are written out. */
     .number-pad {
         --key: 64px;
         --gap: 8px;
@@ -1995,7 +1997,7 @@
         width: calc(var(--key) * 4 + var(--gap) * 3);
         padding: 8px;
         font-family: Montserrat, sans-serif;
-        color: var(--text);
+        color: #21242c;
         user-select: none;
         -webkit-user-select: none;
     }
@@ -2016,7 +2018,7 @@
     .number-pad-range {
         font-size: 15px;
         font-weight: 600;
-        color: var(--text-muted);
+        color: #4e4e4e;
     }
 
     .number-pad-row {
@@ -2031,9 +2033,9 @@
         justify-content: center;
         min-width: 0;
         height: var(--key);
-        border: 2px solid var(--line-strong);
+        border: 2px solid #cfd3da;
         border-radius: 12px;
-        background: var(--bg-soft);
+        background: #f6f7f9;
         font-size: 30px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
@@ -2042,9 +2044,9 @@
 
     /* the number the pad opened on: the first digit replaces it */
     .number-pad-display.fresh {
-        color: var(--blue-dark);
-        background: var(--blue-soft);
-        border-color: var(--blue);
+        color: #325f94;
+        background: #e2ecf8;
+        border-color: #6395cf;
     }
 
     .number-pad-keys {
@@ -2059,11 +2061,11 @@
         height: 100%;
         min-width: 0;
         padding: 0;
-        border: 1px solid var(--line-strong);
+        border: 1px solid #cfd3da;
         border-radius: 12px;
         background: #fff;
-        box-shadow: 0 3px 0 var(--line-strong);
-        color: var(--text);
+        box-shadow: 0 3px 0 #cfd3da;
+        color: #21242c;
         font-size: 26px;
         font-weight: 700;
         touch-action: manipulation;
@@ -2076,19 +2078,19 @@
 
     button.number-pad-key:hover {
         transform: none;
-        background: var(--bg-soft);
+        background: #f6f7f9;
     }
 
     button.number-pad-key:active {
         transform: translateY(2px);
-        box-shadow: 0 1px 0 var(--line-strong);
-        background: var(--bg-muted);
+        box-shadow: 0 1px 0 #cfd3da;
+        background: #eceef2;
     }
 
     button.number-pad-step {
         height: var(--key);
         font-size: 20px;
-        background: var(--bg-soft);
+        background: #f6f7f9;
     }
 
     button.number-pad-delete {
@@ -2099,15 +2101,15 @@
     button.number-pad-done {
         grid-column: 4;
         grid-row: 2 / span 3;
-        border-color: var(--green-dark);
-        background: var(--green-dark);
+        border-color: #006d65;
+        background: #006d65;
         box-shadow: 0 3px 0 #004a44;
         color: #fff;
         font-size: 18px;
     }
 
     button.number-pad-done:hover {
-        background: var(--green-dark);
+        background: #006d65;
     }
 
     button.number-pad-done:active {

@@ -8,7 +8,7 @@
  * never opens under the flyout or a tab.
  */
 
-import { Scrollbar, utils } from 'blockly'
+import { ComponentManager, Scrollbar, utils } from 'blockly'
 
 /** Space between the program and the free part's edges, in pixels. */
 export const FIT_MARGIN = 24
@@ -19,33 +19,26 @@ const PROBE_STEP = 16
 const PROBE_DEPTH = [6, 40, 80]
 
 /**
- * Whether an element at a point leaves the canvas free there: the canvas's
- * own background and its blocks do; the editor's controls drawn on the
- * canvas (zoom buttons, trash) and anything laid over it do not. Blockly's
- * pop-up layers and the toasts come and go, so they are not counted.
+ * Whether an element at a point leaves the canvas free there: anything in
+ * the workspace's own SVG does (its background, its blocks; its zoom
+ * buttons and trash are taken from the workspace itself, see freeArea),
+ * as do Blockly's pop-up layers and the toasts, which come and go.
+ * Anything else on top of the canvas does not: a pill, a drawer tab, a
+ * host page's own tab.
  * @param {Element|null} element The topmost element at the point.
  * @param {SVGSVGElement} svg The workspace's own SVG.
  * @returns {boolean}
  */
-const leavesFree = (element, svg) => {
-    if (!element) {
-        return true
-    }
-    if (
+const leavesFree = (element, svg) =>
+    !element ||
+    svg.contains(element) ||
+    // an element the canvas is inside is behind it, not over it
+    element.contains(svg) ||
+    Boolean(
         element.closest(
             '.blocklyDropDownDiv, .blocklyWidgetDiv, .blocklyTooltipDiv, .toast-stack',
-        )
-    ) {
-        return true
-    }
-    if (!svg.contains(element)) {
-        return false
-    }
-    return (
-        element.classList.contains('blocklyMainBackground') ||
-        Boolean(element.closest('.blocklyBlockCanvas, .blocklyBubbleCanvas'))
+        ),
     )
-}
 
 /**
  * Cuts a rectangle back from one side so that it no longer overlaps `box`,
@@ -72,6 +65,12 @@ export const cutAround = (free, box) => {
         { side: 'right', to: box.left, loss: (free.right - box.left) * height },
     ]
     const best = options.reduce((a, b) => (b.loss < a.loss ? b : a))
+    // something that would take more than half of the canvas is not a tab
+    // or a pill laid over its edge (a pop-up, a page in transition): it is
+    // left out rather than squeezing the program into what remains
+    if (best.loss > (width * height) / 2) {
+        return free
+    }
     return { ...free, [best.side]: best.to }
 }
 
@@ -98,17 +97,32 @@ export const freeArea = (workspace) => {
     if (typeof document.elementFromPoint !== 'function') {
         return free
     }
-    // look along bands inside each edge for things over the canvas
+    // the workspace's own controls on the canvas: zoom buttons, trash,
+    // clipboard, the selection toggle (each knows its box on the canvas)
+    const obstacles = []
+    for (const component of workspace
+        .getComponentManager()
+        .getComponents(ComponentManager.Capability.POSITIONABLE, false)) {
+        const box = component.getBoundingRectangle?.()
+        if (box) {
+            obstacles.push({
+                left: page.left + box.left,
+                top: page.top + box.top,
+                right: page.left + box.right,
+                bottom: page.top + box.bottom,
+            })
+        }
+    }
+    // and anything laid over it: look along bands inside each edge
     const seen = new Set()
     const probe = (x, y) => {
         const element = document.elementFromPoint(x, y)
         if (!leavesFree(element, svg)) {
             // the whole of what is in the way: a tab, not its label
-            const over =
-                element.closest(
-                    'button, [role="button"], aside, nav, .drawer-tab, g',
-                ) ?? element
-            seen.add(over)
+            seen.add(
+                element.closest('button, [role="button"], .drawer-tab') ??
+                    element,
+            )
         }
     }
     const { left, top, right, bottom } = free
@@ -123,9 +137,33 @@ export const freeArea = (workspace) => {
         }
     }
     for (const element of seen) {
-        free = cutAround(free, element.getBoundingClientRect())
+        obstacles.push(element.getBoundingClientRect())
+    }
+    for (const box of obstacles) {
+        free = cutAround(free, box)
     }
     return free
+}
+
+/**
+ * Whether the whole program fits in the free part of the canvas at a zoom,
+ * with the margin all round.
+ * @param {object} workspace A Blockly workspace on the page.
+ * @param {number} scale
+ * @returns {boolean} True for an empty workspace.
+ */
+export const fitsAt = (workspace, scale) => {
+    if (!workspace?.getTopBlocks(false).length) {
+        return true
+    }
+    const free = freeArea(workspace)
+    const box = workspace.getBlocksBoundingBox()
+    return (
+        (box.right - box.left) * scale + 2 * FIT_MARGIN <=
+            free.right - free.left &&
+        (box.bottom - box.top) * scale + 2 * FIT_MARGIN <=
+            free.bottom - free.top
+    )
 }
 
 /**
