@@ -50,6 +50,13 @@ const { cutAround } = await import('../src/helpers/fitHelper.js')
 const { numbersToSlots } = await import('../src/libraries/engine.js')
 
 const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
+/** Waits until a condition holds (Blockly delivers its events a moment later), up to 3s. */
+const until = async (condition) => {
+    for (let waited = 0; waited < 3000 && !condition(); waited += 10) {
+        await wait(10)
+    }
+    return condition()
+}
 
 /** A program of one Spin block, as a lesson saves it. */
 const spinProgram = {
@@ -61,7 +68,9 @@ const spinProgram = {
 }
 
 let editor = null
-afterEach(() => {
+afterEach(async () => {
+    // let the editor's own timers (a toolbox refresh, a refit) run out first
+    await wait(100)
     editor?.destroy()
     editor = null
     document.body.innerHTML = ''
@@ -159,9 +168,8 @@ describe("chrome: 'lesson'", () => {
         expect(workspace.getTopBlocks(false).length).toBe(0)
         expect(confirm).not.toHaveBeenCalled()
 
-        await wait(20)
         const undo = element.querySelector('tool-bar .undo-button')
-        expect(undo.disabled).toBe(false)
+        expect(await until(() => !undo.disabled)).toBe(true)
         undo.click()
         expect(workspace.getTopBlocks(false).length).toBe(1)
         confirm.mockRestore()
@@ -179,8 +187,7 @@ describe("chrome: 'lesson'", () => {
         Blockly.Events.fire(new Create(block))
         Blockly.Events.fire(new Drag(block, true, []))
         Blockly.Events.fire(new Drag(block, false, []))
-        await wait(100)
-        expect(toolbox.isFlyoutOpen()).toBe(false)
+        expect(await until(() => !toolbox.isFlyoutOpen())).toBe(true)
 
         // a block already on the canvas, dragged, leaves the flyout alone
         toolbox.selectItemByPosition(0)
