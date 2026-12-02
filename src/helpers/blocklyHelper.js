@@ -20,6 +20,7 @@ import { div } from 'ellipsi'
 
 import { multiselectOffIcon, multiselectOnIcon } from '../assets'
 import { injectMods, SEARCH_CATEGORY_KIND } from '../mods/mods.js'
+import { setHitArea } from '../mods/hitAreas.js'
 import { bundleUrl } from '../assets'
 import { addSharedClipboard, takeSavedBackpack } from './clipboardHelper'
 import { isPhoneLayout } from './phoneLayoutHelper'
@@ -92,8 +93,11 @@ const searchCategory = {
  * @param {boolean} [options.readonly=false] Disables workspace editing.
  * @param {boolean} [options.hideToolbox=false] Omits the toolbox UI.
  * @param {boolean} [options.showGrid=true] Shows the Blockly grid.
- * @param {number} [options.startScale=0.65] Initial workspace zoom level. The
- *     flyout follows it, so this sets the block size in the toolbox too.
+ * @param {number} [options.startScale=0.65] Initial workspace zoom level.
+ *     The flyout keeps its own (FLYOUT_SCALE in mods/flyouts.js).
+ * @param {number} [options.hitArea=0] The smallest place to tap a field
+ *     on, in screen pixels at the starting zoom (mods/hitAreas.js): 44 in
+ *     the lesson chrome. 0 leaves Blockly's own.
  * @param {number} [options.maxBlocks] Cap on blocks in the workspace.
  * @param {Record<string, number>} [options.maxInstances] Per-type caps.
  * @param {boolean} [options.sounds=true] Blockly's click and delete sounds.
@@ -116,6 +120,7 @@ export const createBlocklyInstance = (
         maxInstances = undefined,
         sounds = true,
         blockTypes = null,
+        hitArea = 0,
     } = {},
 ) => {
     const canvas = div({ id })
@@ -184,6 +189,9 @@ export const createBlocklyInstance = (
         sounds,
         /** The block types of the editor's block set: a program's others load as stand-ins. */
         blockTypes,
+        /** The smallest place to tap, in workspace units (0 for Blockly's own). */
+        hitUnits: hitArea > 0 ? hitArea / startScale : 0,
+        startScale,
         multiselect: null,
         resizeObservers: [],
         cleanupCallbacks: [],
@@ -249,6 +257,7 @@ export const mountBlocklyWorkspace = (
             blocklyInstance.workspaceOptions,
             !blocklyInstance.sounds,
         )
+        setHitArea(blocklyInstance.workspace, blocklyInstance.hitUnits)
         if (injectedDetached && blocklyInstance.workspaceOptions.toolbox) {
             const workspace = blocklyInstance.workspace
             workspace.getFlyout()?.setRecyclingEnabled?.(false)

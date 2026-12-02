@@ -6,7 +6,7 @@
  * layout, since Blockly fixes the toolbox's side when it is created.
  */
 
-import { Events, serialization, utils } from 'blockly'
+import { Events, renderManagement, serialization, utils } from 'blockly'
 import { button, on, tag } from 'ellipsi'
 import { shadowBlockConversionChangeListener } from '@blockly/shadow-block-converter'
 import { pythonGenerator } from 'blockly/python'
@@ -51,6 +51,7 @@ import { lintBlocks } from '../mods/blockLinter'
 import { numberShadowTypes } from '../libraries/engine'
 import { UNKNOWN_BLOCK, UNKNOWN_VALUE, unknownMessage } from '../libraries/unknownBlocks'
 import { createIssuesDrawer } from '../helpers/issuesDrawerHelper'
+import { fitProgram, fitsAt } from '../helpers/fitHelper'
 
 /** The workspace events after which the program is regenerated and saved. */
 const programChangeEvents = new Set([
@@ -95,7 +96,25 @@ const programChangeEvents = new Set([
  * @param {boolean} [options.issues=true] An Issues tab on the right, like
  *     the line editor's, listing what the block linter finds
  *     (mods/blockLinter.js). The blocks are marked either way.
- * @returns {EditorMode} The block editor mode, with `setMinimap`.
+ * @param {number} [options.startScale] The workspace's starting zoom
+ *     (0.65 unless given; blocklyHelper.js).
+ * @param {number} [options.hitArea=0] The smallest place to tap a field
+ *     on, in screen pixels at the starting zoom (mods/hitAreas.js).
+ * @param {boolean} [options.cornerButtons=true] The Disable and Note
+ *     buttons at the canvas's bottom right.
+ * @param {boolean} [options.capacityInToolbar=false] The blocks-left
+ *     counter as text for a toolbar (`mode.capacityElement`), not a pill
+ *     over the canvas.
+ * @param {boolean} [options.closeFlyoutAfterDrag=false] Fold the toolbox's
+ *     flyout once a block has been dragged out of it, and scroll the block
+ *     wholly into view.
+ * @param {boolean} [options.fitOnLoad=false] After a program loads, zoom
+ *     (never past the starting zoom) and scroll so all of it sits in the
+ *     free part of the canvas, 24px from its edges (`mode.fit`).
+ * @param {object} [options.devicesPopUp] Options for the Devices pop-up
+ *     (devicesDialog.js: `kinds`, `done`, `confirmRemove`).
+ * @returns {EditorMode} The block editor mode, with `setMinimap`, `fit`
+ *     and `capacityElement`.
  */
 export default (
     toolbox,
@@ -112,6 +131,13 @@ export default (
         devices: showDevices = false,
         issues: showIssues = true,
         blockTypes = null,
+        startScale,
+        hitArea = 0,
+        cornerButtons = true,
+        capacityInToolbar = false,
+        closeFlyoutAfterDrag = false,
+        fitOnLoad = false,
+        devicesPopUp = {},
     } = {},
 ) => {
     const codePreview = createCodeMirrorView({ readonly: true, noGutter: true })
@@ -119,7 +145,14 @@ export default (
 
     const instanceOptions = view
         ? { readonly: true, hideToolbox: true, startScale: 1, sounds, blockTypes }
-        : { maxBlocks, maxInstances, sounds, blockTypes }
+        : {
+              maxBlocks,
+              maxInstances,
+              sounds,
+              blockTypes,
+              hitArea,
+              ...(startScale ? { startScale } : {}),
+          }
     const blocklyInstance = createBlocklyInstance(toolbox, instanceOptions)
 
     // ---- the elements ------------------------------------------------------
@@ -153,7 +186,9 @@ export default (
         openDrawer(CodeDrawer)
     }
 
-    const capacity = createBlockCapacity(blocklyInstance, maxBlocks)
+    const capacity = createBlockCapacity(blocklyInstance, maxBlocks, {
+        inToolbar: capacityInToolbar,
+    })
 
     // The canvas gets a positioned wrapper for the things pinned over it;
     // the editor itself must stay unpositioned (see block-editor in
@@ -169,7 +204,10 @@ export default (
     // the bottom of the toolbox
     const devices =
         showDevices && !view
-            ? devicesButton(() => blocklyInstance.workspace ?? null)
+            ? devicesButton(
+                  () => blocklyInstance.workspace ?? null,
+                  devicesPopUp,
+              )
             : null
     // a dropdown's "+ Add a drive motor" opens the Devices pop-up
     const onOpenDevices = () => devices?.show()
@@ -179,7 +217,8 @@ export default (
     // what the linter finds, listed in a drawer like the line editor's
     const issues = showIssues && !view ? createIssuesDrawer() : null
     // a Note button at the bottom right: a sticky note to point at a block
-    const NoteButton = view
+    const NoteButton =
+        view || !cornerButtons
         ? null
         : button(
               { type: 'button', class: 'note-button', title: 'Add a note' },
@@ -193,9 +232,10 @@ export default (
               }),
           )
     // a Disable button by it: while on, a click turns a block off or on
-    const clickModes = view
-        ? null
-        : createClickModes(() => blocklyInstance, CanvasWrap)
+    const clickModes =
+        view || !cornerButtons
+            ? null
+            : createClickModes(() => blocklyInstance, CanvasWrap)
     const CornerButtons = NoteButton
         ? tag(
               'div',
@@ -207,7 +247,7 @@ export default (
     CanvasWrap.append(
         blocklyInstance.canvas,
         toolboxDrawer.Tab,
-        ...(capacity ? [capacity.element] : []),
+        ...(capacity && !capacityInToolbar ? [capacity.element] : []),
         ...(devices ? [devices.element] : []),
         ...(CornerButtons ? [CornerButtons] : []),
         ...(issues ? [issues.drawer] : []),
@@ -241,6 +281,57 @@ export default (
 
     const minimap = createMinimapController(blocklyInstance, BlockEditor)
 
+    // ---- fitting a loaded program in view -----------------------------------
+
+    /** Until when a resize fits the program again (ms, performance.now). */
+    let refitUntil = 0
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    /**
+     * Fits the program in the free part of the canvas (fitHelper.js). Where
+     * the flyout folds after a drag (the lesson chrome), a program that
+     * does not fit beside the open flyout at the starting zoom folds it
+     * first, rather than shrinking the blocks: on a 1080px iPad beside a
+     * lesson's task panel the flyout leaves the program about 330px.
+     * @returns {boolean} Whether there was a program to fit.
+     */
+    const fit = () => {
+        const workspace = blocklyInstance.workspace
+        const scale = blocklyInstance.startScale ?? workspace?.scale ?? 1
+        const toolbox = workspace?.getToolbox?.()
+        if (
+            closeFlyoutAfterDrag &&
+            toolbox?.isFlyoutOpen?.() &&
+            !fitsAt(workspace, scale)
+        ) {
+            toolbox.fold()
+        }
+        return fitProgram(workspace, scale)
+    }
+    /**
+     * Fits the program once it has been drawn, and again whenever the canvas
+     * changes size in the next moments (the task drawer opening, the flyout
+     * filling in), until the learner first touches the canvas.
+     */
+    const fitWhenDrawn = async () => {
+        refitUntil = performance.now() + 1500
+        await renderManagement.finishQueuedRenders()
+        await nextFrame()
+        await nextFrame()
+        fit()
+        // A host often opens the editor with an animation (a panel sliding
+        // or growing in), which moves the canvas without resizing it, so
+        // the fit is done again as it settles, until the canvas is touched.
+        for (const delay of [150, 300, 500]) {
+            await new Promise((resolve) => setTimeout(resolve, delay))
+            if (performance.now() < refitUntil) {
+                fit()
+            }
+        }
+    }
+    const stopRefitting = () => {
+        refitUntil = 0
+    }
+
     // ---- state ---------------------------------------------------------------
 
     /** Saves the workspace to local storage and reports the change. */
@@ -266,6 +357,9 @@ export default (
             // Defer loading until Blockly has completed its initial layout.
             setTimeout(() => {
                 setBlocklyState(blocklyInstance, previousState)
+                if (fitOnLoad) {
+                    fitWhenDrawn()
+                }
             })
         }
     }
@@ -298,6 +392,45 @@ export default (
         }
     })
 
+    /** Blocks just made, by id, with when: a drag of one is out of the flyout. */
+    const justMade = new Map()
+    let draggingNew = false
+    /**
+     * Folds the flyout once a block dragged out of it is dropped, and
+     * scrolls the block wholly into view (the canvas widens as the flyout
+     * folds). A block dragged out of the flyout is made in the workspace
+     * just before its drag starts; one already there is not.
+     * @param {object} event A workspace change event.
+     */
+    const closeAfterDrag = (event) => {
+        if (event.type === Events.BLOCK_CREATE) {
+            justMade.set(event.blockId, performance.now())
+        } else if (event.type === Events.BLOCK_DRAG && event.isStart) {
+            const made = justMade.get(event.blockId)
+            draggingNew = made !== undefined && performance.now() - made < 1000
+            justMade.clear()
+        } else if (event.type === Events.BLOCK_DRAG && !event.isStart && draggingNew) {
+            draggingNew = false
+            const workspace = blocklyInstance.workspace
+            const toolbox = workspace?.getToolbox?.()
+            if (toolbox?.isFlyoutOpen?.()) {
+                toolbox.fold()
+            }
+            const block = workspace?.getBlockById(event.blockId)
+            if (block && !block.isDeadOrDying?.()) {
+                // after the fold has laid the workspace out again
+                requestAnimationFrame(() => {
+                    if (!block.isDeadOrDying?.()) {
+                        workspace.scrollBoundsIntoView?.(
+                            block.getBoundingRectangle(),
+                            24 / workspace.scale,
+                        )
+                    }
+                })
+            }
+        }
+    }
+
     /**
      * Regenerates the program and saves after every change to the blocks.
      * @param {object} event A workspace change event.
@@ -306,6 +439,9 @@ export default (
         if (event.type === Events.TOOLBOX_ITEM_SELECT) {
             // the flyout opens or closes after this event
             setTimeout(toolboxDrawer.place)
+        }
+        if (closeFlyoutAfterDrag) {
+            closeAfterDrag(event)
         }
         capacity?.onEvent(event)
         // any change may add to the undo history, or be an undo itself
@@ -337,7 +473,9 @@ export default (
                 }
                 if (!view) {
                     startMultiselect(blocklyInstance)
-                    blocklyInstance.cleanupCallbacks.push(clickModes.start())
+                    if (clickModes) {
+                        blocklyInstance.cleanupCallbacks.push(clickModes.start())
+                    }
                     // notes: the edge handle, links to blocks, their lines
                     blocklyInstance.cleanupCallbacks.push(
                         startNotes(blocklyInstance.workspace, refreshProgram),
@@ -382,7 +520,12 @@ export default (
         const canvasObserver = new ResizeObserver(() => {
             resizeBlocklyInstance(blocklyInstance)
             toolboxDrawer.place()
+            if (fitOnLoad && performance.now() < refitUntil) {
+                fit()
+            }
         })
+        // a press on the canvas is the learner's: the view is theirs now
+        blocklyInstance.canvas.addEventListener('pointerdown', stopRefitting, true)
         canvasObserver.observe(blocklyInstance.canvas)
         blocklyInstance.resizeObservers.push(canvasObserver)
     }
@@ -499,12 +642,25 @@ export default (
         setState: (state) => {
             if (state) {
                 setBlocklyState(blocklyInstance, state)
+                if (fitOnLoad) {
+                    fitWhenDrawn()
+                }
             } else {
                 blocklyInstance.workspace.clear()
             }
             capacity?.update()
         },
     })
+
+    /**
+     * Zooms and scrolls so the whole program is in the free part of the
+     * canvas (helpers/fitHelper.js). `fitOnLoad` does it after each load.
+     * @returns {boolean} Whether there was a program to fit.
+     */
+    mode.fit = fit
+
+    /** The blocks-left counter, for a toolbar (with `capacityInToolbar`). */
+    mode.capacityElement = capacityInToolbar ? (capacity?.element ?? null) : null
 
     /**
      * Shows or hides the minimap over the canvas.

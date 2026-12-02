@@ -81,6 +81,12 @@ export const loopBlockTypes = new Set()
 export const numberSlots = {}
 /** The hidden number block types. */
 export const numberShadowTypes = new Set()
+/**
+ * Each block type's ranged number slots: slot name to what it may hold, a
+ * range or a function of the block that returns one (kit.js, `num`).
+ * @type {Record<string, Record<string, object|Function>>}
+ */
+export const numberRanges = {}
 /** Lint rules by block type. */
 export const lintRules = { zeroTime: {}, longTime: new Set(), emptySlot: {} }
 /** Every category's color and icon, by name, for the toolbox tabs. */
@@ -126,6 +132,11 @@ const register = (library) => {
                     .filter((part) => part.blocklyInput?.type === 'Number')
                     .map((part) => [part.blocklyInput.name, part.blocklyInput.shadow]),
             )
+            numberRanges[entry.name] = Object.fromEntries(
+                entry.blocklyTemplate
+                    .filter((part) => part.blocklyInput && part.numberRange)
+                    .map((part) => [part.blocklyInput.name, part.numberRange]),
+            )
         }
     }
 }
@@ -166,6 +177,23 @@ export const numbersToSlots = (blockState) => {
         ...(Object.keys(inputs).length ? { inputs } : {}),
         ...(blockState.next?.block ? { next: { block: numbersToSlots(blockState.next.block) } } : {}),
     }
+}
+
+/**
+ * What a slot of a block may hold, for the number pad: its range, worked
+ * out from the block when the library gives a function (a timed block's
+ * amount, seconds or degrees by its unit dropdown). Null for a slot with
+ * no range, or a block type no library has.
+ * @param {object} block The block the slot is on.
+ * @param {string} slotName
+ * @returns {object|null} A NumberRange (kit.js).
+ */
+export const slotRange = (block, slotName) => {
+    const range = numberRanges[block?.type]?.[slotName]
+    if (!range) {
+        return null
+    }
+    return typeof range === 'function' ? range(block) ?? null : range
 }
 
 /** A block's slots before its library is registered (examples are read while registering). */
@@ -357,6 +385,38 @@ export const usesDevices = (set, { toolbox, blocks }) => {
                   ? category.entries.some((entry) => blocks.includes(entry.name))
                   : true),
     )
+}
+
+/**
+ * The device kinds a page's toolbox offers, for its Devices pop-up: those
+ * of the categories it keeps (`devices` on a category), of the categories
+ * of the blocks it keeps, and any kind named in `blocks`. Null when the
+ * toolbox is not narrowed: every kind of the set.
+ * @param {BlockSet} set
+ * @param {{toolbox?: string[], blocks?: string[]}} narrow
+ * @returns {string[]|null}
+ */
+export const toolboxDeviceKinds = (set, { toolbox, blocks } = {}) => {
+    if (!toolbox && !blocks) {
+        return null
+    }
+    const kinds = new Set()
+    for (const category of set.categories) {
+        const kept = toolbox
+            ? toolbox.some((name) => name.toLowerCase() === category.name.toLowerCase())
+            : category.entries.some((entry) => blocks.includes(entry.name))
+        if (kept) {
+            for (const kind of category.devices ?? []) {
+                kinds.add(kind)
+            }
+        }
+    }
+    for (const type of blocks ?? []) {
+        if (type in set.deviceKinds) {
+            kinds.add(type)
+        }
+    }
+    return [...kinds]
 }
 
 // ---- the editor's block set --------------------------------------------------

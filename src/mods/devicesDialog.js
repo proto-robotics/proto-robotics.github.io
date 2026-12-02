@@ -68,6 +68,8 @@ const devicesSummary = (devices, kinds) =>
  * @param {string} [options.intro] The line above the rows.
  * @param {(blockName: string) => void} [options.onHelp] A card's help
  *     button was pressed, for the cheatsheet entry of this name.
+ * @param {boolean} [options.confirmRemove=false] A card's remove button
+ *     sits in its corner and asks first (deviceCard.js).
  * @returns {{element: HTMLElement, destroy: () => void}}
  */
 const devicesEditor = (
@@ -76,6 +78,7 @@ const devicesEditor = (
         kinds = offeredKinds(),
         intro = 'Devices are set up at the top of your program, so your blocks can use them by name.',
         onHelp,
+        confirmRemove = false,
     } = {},
 ) => {
     const devices = () => getDevices(workspace)
@@ -117,7 +120,7 @@ const devicesEditor = (
                 },
                 onHelp: () => onHelp?.(kind.help),
             },
-            { devices: devices() },
+            { devices: devices(), confirmRemove },
         )
     }
 
@@ -193,15 +196,29 @@ const devicesEditor = (
  *     workspace is rebuilt when the layout changes).
  * @param {object} options
  * @param {string} options.title The button's word and the pop-up's heading.
- * @param {string[]} options.kinds The kinds it shows.
- * @param {string} options.intro The pop-up's first line.
+ * @param {string[]|((workspace: object) => string[])} options.kinds The
+ *     kinds it shows.
+ * @param {string|((workspace: object) => string)} options.intro The
+ *     pop-up's first line.
+ * @param {boolean} [options.done=false] A Done button at the bottom.
+ * @param {boolean} [options.confirmRemove=false] Cards ask before removing.
  * @param {string} options.className The button's class.
  * @param {string|null} options.icon The button's picture.
  * @returns {{element: HTMLButtonElement, show: () => void, destroy: () => void}}
  */
 const listButton = (
     getWorkspace,
-    { title, label = title, heading = title, kinds, intro, className, icons },
+    {
+        title,
+        label = title,
+        heading = title,
+        kinds,
+        intro,
+        className,
+        icons,
+        done = false,
+        confirmRemove = false,
+    },
 ) => {
     const Count = tag('span', { class: 'devices-button-count' })
 
@@ -219,8 +236,9 @@ const listButton = (
             return
         }
         const editor = devicesEditor(workspace, {
-            kinds,
-            intro,
+            kinds: typeof kinds === 'function' ? kinds(workspace) : kinds,
+            intro: typeof intro === 'function' ? intro(workspace) : intro,
+            confirmRemove,
             // the cheatsheet opens beside the editor, so the pop-up closes first
             onHelp: (blockName) => {
                 close()
@@ -231,12 +249,34 @@ const listButton = (
                 )
             },
         })
+        // a big Done at the bottom right, beside the close button's x: the
+        // pop-up keeps every change as it is made, so both just close it
+        const DoneButton = done
+            ? button(
+                  { type: 'button', class: 'devices-done' },
+                  'Done',
+                  on('click', close),
+              )
+            : null
         Dialog = PopUp(
             tag('h2', { class: 'devices-dialog-title' }, heading),
             editor.element,
+            DoneButton && div({ class: 'devices-done-row' }, DoneButton),
         )
         Dialog.classList.add('devices-dialog')
+        const open = Dialog
+        // A name is taken when its field is left; closing the pop-up
+        // straight from the field (Done, the x, Escape, a tap outside)
+        // must not lose it.
+        const keepTypedNames = () => {
+            for (const input of open.querySelectorAll('.toolbox-device-head input')) {
+                input.dispatchEvent(new Event('change'))
+            }
+        }
+        Dialog.addEventListener(closePopUpEvent, keepTypedNames, { capture: true })
+        Dialog.addEventListener('cancel', keepTypedNames)
         Dialog.addEventListener('close', () => {
+            keepTypedNames()
             editor.destroy()
             Dialog = null
         })
@@ -264,15 +304,16 @@ const listButton = (
 
     const count = () => {
         const workspace = getWorkspace()
+        const counted = workspace && typeof kinds === 'function' ? kinds(workspace) : kinds
         const list = workspace
-            ? getDevices(workspace).filter((d) => kinds.includes(d.kind))
+            ? getDevices(workspace).filter((d) => counted.includes(d.kind))
             : []
         Count.textContent = list.length ? String(list.length) : ''
         Count.hidden = list.length === 0
         Button.setAttribute(
             'aria-label',
             list.length
-                ? `${title}: ${devicesSummary(list, kinds)}`
+                ? `${title}: ${devicesSummary(list, counted)}`
                 : `${title}: none yet`,
         )
     }
@@ -290,20 +331,62 @@ const listButton = (
     }
 }
 
+/** The pop-up's first line when it offers variables. */
+const INTRO_WITH_VARIABLES =
+    'Devices and variables are set up at the top of your program, so your blocks can use them by name. A variable is a number your program remembers; it starts at its value, and Set and Change blocks change it.'
+/** ...and when it offers devices only: one sentence. */
+const INTRO_DEVICES =
+    'Devices are set up at the top of your program, so your blocks can use them by name.'
+
+/**
+ * The kinds the pop-up shows: those the editor's toolbox offers (all of
+ * them unless `toolboxKinds` narrows it), and any other kind the program
+ * already has a device of, so nothing in it is out of reach.
+ * @param {object} workspace
+ * @param {string[]|null} toolboxKinds
+ * @returns {string[]} In the order offeredKinds() gives.
+ */
+export const shownKinds = (workspace, toolboxKinds) => {
+    const all = offeredKinds()
+    if (!toolboxKinds) {
+        return all
+    }
+    const had = new Set(getDevices(workspace).map((device) => device.kind))
+    return all.filter((kind) => toolboxKinds.includes(kind) || had.has(kind))
+}
+
 /**
  * The Devices button, for the bottom of the toolbox column, as wide as the
  * column. It shows how many devices and variables there are and opens them
  * in one pop-up.
  * @param {() => object|null} getWorkspace The program's workspace now.
+ * @param {object} [options]
+ * @param {string[]|null} [options.kinds] The device kinds the editor's
+ *     toolbox offers (engine.js, toolboxDeviceKinds); the pop-up lists only
+ *     these, and kinds the program already has. All of the libraries'
+ *     kinds unless given.
+ * @param {boolean} [options.done=false] A big Done button at the bottom.
+ * @param {boolean} [options.confirmRemove=false] Each card's remove button
+ *     in its corner, asking first.
  * @returns {{element: HTMLElement, show: () => void, destroy: () => void}}
  */
-export const devicesButton = (getWorkspace) => {
+export const devicesButton = (
+    getWorkspace,
+    { kinds: toolboxKinds = null, done = false, confirmRemove = false } = {},
+) => {
+    const kinds = (workspace) => shownKinds(workspace, toolboxKinds)
     const list = listButton(getWorkspace, {
         title: 'Devices and Variables',
         // two short lines, to fit the toolbox column
         label: 'Devices &\nVariables',
-        kinds: offeredKinds(),
-        intro: 'Devices and variables are set up at the top of your program, so your blocks can use them by name. A variable is a number your program remembers; it starts at its value, and Set and Change blocks change it.',
+        kinds,
+        // the variables sentence only where there are variables
+        intro: (workspace) =>
+            kinds(workspace).some((kind) => deviceKinds[kind]?.group === 'variables')
+                ? INTRO_WITH_VARIABLES
+                : INTRO_DEVICES,
+        done,
+        confirmRemove,
         className: 'devices-button',
         // the editor's devices picture, and the picture of the libraries'
         // variables when they have them

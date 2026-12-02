@@ -94,6 +94,42 @@ const connectBrainWithHelp = () =>
     })
 
 /**
+ * The event dispatched on the window after every press of Send to Brain,
+ * for a host that records whether sends work (PROTO Learn's tester sessions
+ * and kit health). Its `detail` is `{ ok: true, brain }`, with the brain's
+ * drive name (PROTO_BRAIN_V0305) when the drive has one, or
+ * `{ ok: false, reason }`, the reason one of:
+ *   no_brain     the remembered drive is not plugged in (NotFoundError)
+ *   not_allowed  the browser or the app was not allowed to write to it
+ *   write_failed writing the files failed some other way
+ *   cancelled    the learner closed the connect pop-up or the picker
+ *   other        nothing was tried: the program has a block that cannot
+ *                run on the brain, or this browser cannot write to a drive
+ * Documented in README.md.
+ */
+export const sendEvent = 'proto-ide:send'
+
+/** The `reason` of a failed send, from the error the write threw. */
+export const sendReason = (error) =>
+    ({
+        AbortError: 'cancelled',
+        NotFoundError: 'no_brain',
+        NotAllowedError: 'not_allowed',
+    })[error?.name] ?? 'write_failed'
+
+/**
+ * Tells the page how a send went (see sendEvent).
+ * @param {{ok: true, brain?: string}|{ok: false, reason: string}} detail
+ */
+const reportSend = (detail) => {
+    window.dispatchEvent(new CustomEvent(sendEvent, { detail }))
+}
+
+/** @returns {string|undefined} The drive's name, when it has one. */
+const driveName = (handle) =>
+    typeof handle?.name === 'string' && handle.name ? handle.name : undefined
+
+/**
  * Explains why nothing could be sent (the unplugged case has its own popup).
  * @param {Error} error What sendToBrain threw.
  * @returns {string} A sentence for the learner.
@@ -114,9 +150,19 @@ const describeSendError = (error) =>
  * @param {() => string[]} [options.getBlockers] What keeps the program off
  *     the brain now (blocks that cannot run there), in words; it is not
  *     sent while there are any.
- * @returns {HTMLButtonElement} The button.
+ * @param {boolean} [options.caption=false] A small line under the button
+ *     that says what a press does next ("First time: connect the brain"),
+ *     as its aria-label always does. The lesson chrome has it.
+ * @returns {HTMLElement} The button, or with a caption, the button and the
+ *     line under it in one element (`.brain-send`). It dispatches
+ *     `proto-ide:send` on the window after every press (sendEvent).
  */
-export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers = () => [] }) => {
+export const buildBrainButton = ({
+    getProjectName,
+    getProjectFiles,
+    getBlockers = () => [],
+    caption = false,
+}) => {
     /** @type {FileSystemDirectoryHandle|null} The remembered drive. */
     let brainHandle = null
     /** Set where the browser cannot write to a drive. */
@@ -133,7 +179,11 @@ export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers 
         )
     }
 
-    /** @returns {Promise<boolean>} Whether the program was sent. */
+    /**
+     * @returns {Promise<{ok: true, brain?: string}|{ok: false, reason: string}>}
+     *     How it went, as the send event says it. A write that fails
+     *     throws instead.
+     */
     const send = async () => {
         // a block that cannot run on the brain: say which, and send nothing
         const blockers = getBlockers()
@@ -144,22 +194,20 @@ export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers 
                     ...blockers.map((message) => tag('p', message)),
                 ),
             )
-            return false
+            return { ok: false, reason: 'other' }
         }
         if (!brainHandle) {
             brainHandle = await connectBrainWithHelp()
             watch.refresh()
             if (!brainHandle) {
-                return false // the popup was closed
+                return { ok: false, reason: 'cancelled' } // the popup was closed
             }
         }
         const projectName = getProjectName() || 'proto'
         await sendToBrain(brainHandle, getProjectFiles(projectName))
-        BrainButton.textContent = 'Sent'
-        setTimeout(() => {
-            BrainButton.textContent = 'Send to Brain'
-        }, 1500)
-        return true
+        setLabel('Sent')
+        setTimeout(() => setLabel(stateLabel()), 1500)
+        return { ok: true, brain: driveName(brainHandle) }
     }
 
     /**
@@ -229,15 +277,23 @@ export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers 
         { type: 'button', id: 'brain-button' },
         on('click', async () => {
             if (unsupported) {
+                reportSend({ ok: false, reason: 'other' })
                 explainUnsupported()
                 return
             }
             BrainButton.disabled = true
             try {
-                if (await send()) {
+                const outcome = await send()
+                // the event goes first: a host that also reads toasts
+                // stops once it has heard one
+                reportSend(
+                    outcome.ok && !outcome.brain ? { ok: true } : outcome,
+                )
+                if (outcome.ok) {
                     showToast('success', 'Sent to the brain')
                 }
             } catch (error) {
+                reportSend({ ok: false, reason: sendReason(error) })
                 // a toast says it failed; a pop-up says what to do
                 if (error.name !== 'AbortError') {
                     showToast(
@@ -265,13 +321,44 @@ export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers 
         }),
     )
 
+    /** The small line under the button (lesson chrome), when there is one. */
+    const Caption = caption
+        ? tag('span', { class: 'brain-caption', 'aria-hidden': 'true' })
+        : null
+
+    /** The brain's state, as the watch last reported it. */
+    let brainState = null
+    /** @returns {string} The button's word for the state. */
+    const stateLabel = () =>
+        brainState === BrainState.NONE ? 'Connect Brain' : 'Send to Brain'
+    const setLabel = (text) => {
+        BrainButton.textContent = text
+    }
+
     const watch = watchBrain((state, handle) => {
         brainHandle = handle
+        brainState = state
         unsupported = state === BrainState.UNSUPPORTED
         BrainButton.hidden = false
-        BrainButton.textContent =
-            state === BrainState.NONE ? 'Connect Brain' : 'Send to Brain'
+        setLabel(stateLabel())
+        // what a press does next, for a screen reader and (in lesson
+        // chrome) in the line under the button
+        const next = whatHappensNext[state] ?? whatHappensNext[BrainState.READY]
+        BrainButton.setAttribute('aria-label', `${stateLabel()}: ${next}`)
+        if (Caption) {
+            Caption.textContent = next
+        }
     })
 
-    return BrainButton
+    return Caption
+        ? tag('div', { class: 'brain-send' }, BrainButton, Caption)
+        : BrainButton
+}
+
+/** What a press of the button does next, by the brain's state. */
+const whatHappensNext = {
+    [BrainState.NONE]: 'First time: connect the brain',
+    [BrainState.READY]: 'Puts your program on the brain',
+    [BrainState.MISSING]: 'Plug in the brain, then press',
+    [BrainState.UNSUPPORTED]: 'This browser cannot send',
 }

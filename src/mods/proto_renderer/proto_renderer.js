@@ -1,5 +1,6 @@
 import * as Blockly from 'blockly';
 import { SvgPath, reversePath, SvgItem } from 'svg-path-editor-lib';
+import { HitAreaDrawer } from '../hitAreas.js';
 
 /**
  * PROTO renderer implementation.
@@ -25,6 +26,17 @@ export class ProtoRenderer extends Blockly.blockRendering.Renderer {
 	 */
 	makeRenderInfo_(block) {
 		return new ProtoRenderInfo(this, block);
+	}
+
+	/**
+	 * The stock drawer, plus the bigger tap areas a workspace can ask for
+	 * (../hitAreas.js; off unless asked, so blocks draw as before).
+	 * @param {Blockly.BlockSvg} block The block to draw.
+	 * @param {Blockly.blockRendering.RenderInfo} info Its measurements.
+	 * @returns {HitAreaDrawer}
+	 */
+	makeDrawer_(block, info) {
+		return new HitAreaDrawer(block, info);
 	}
 }
 

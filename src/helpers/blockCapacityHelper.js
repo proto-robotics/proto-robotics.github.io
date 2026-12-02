@@ -6,25 +6,82 @@
  * time, until the count fits, and the pill flashes so the learner sees why.
  */
 
-import { Events } from 'blockly'
+import { ComponentManager, Events } from 'blockly'
 import { tag } from 'ellipsi'
+
+/** The id of the pill's place-keeper among a workspace's components. */
+const PLACER_ID = 'protoBlockCapacity'
 
 /**
  * Creates the capacity pill and its backstop for a capped workspace.
+ *
+ * Over the canvas (the default), the pill is centred on the part of the
+ * canvas left free by the toolbox and its open flyout, and sits under them
+ * in the phone layout: it is kept there by a component the workspace
+ * positions on every resize, as it does its zoom controls. (It used to be
+ * centred on the whole canvas, toolbox and flyout included, which put it
+ * on the first block of a program.) In the lesson chrome it is grey text
+ * in the toolbar instead ("1 block left").
  * @param {object} blocklyInstance Value returned by createBlocklyInstance.
  * @param {number|undefined} maxBlocks The cap; nothing is created without one.
+ * @param {object} [options]
+ * @param {boolean} [options.inToolbar=false] Text for the toolbar, not a pill.
  * @returns {{
  *   element: HTMLElement,
  *   update: () => void,
  *   onEvent: (event: object) => void,
  * }|null} The pill, a refresh of its text, and a feed for workspace events.
  */
-export const createBlockCapacity = (blocklyInstance, maxBlocks) => {
+export const createBlockCapacity = (
+    blocklyInstance,
+    maxBlocks,
+    { inToolbar = false } = {},
+) => {
     if (!maxBlocks) {
         return null
     }
 
-    const element = tag('div', { id: 'block-capacity', role: 'status' })
+    const element = tag('div', {
+        id: 'block-capacity',
+        class: inToolbar ? 'in-toolbar' : 'on-canvas',
+        role: 'status',
+    })
+
+    /**
+     * Centres the pill on the free part of the canvas.
+     * @param {object} [metrics] The workspace's UI metrics, when it is
+     *     positioning its components.
+     */
+    const place = (metrics) => {
+        const workspace = blocklyInstance.workspace
+        if (inToolbar || !workspace) {
+            return
+        }
+        const ui = metrics ?? workspace.getMetricsManager().getUiMetrics()
+        const { absoluteMetrics, viewMetrics } = ui
+        element.style.setProperty('--free-left', `${absoluteMetrics.left}px`)
+        element.style.setProperty('--free-top', `${absoluteMetrics.top}px`)
+        element.style.setProperty('--free-width', `${viewMetrics.width}px`)
+    }
+
+    /** Has the workspace place the pill whenever it lays itself out. */
+    const watchLayout = () => {
+        const workspace = blocklyInstance.workspace
+        const components = workspace?.getComponentManager?.()
+        if (inToolbar || !components || components.getComponent(PLACER_ID)) {
+            return
+        }
+        components.addComponent({
+            component: {
+                id: PLACER_ID,
+                position: (metrics) => place(metrics),
+                getBoundingRectangle: () => null,
+            },
+            weight: 0,
+            capabilities: [ComponentManager.Capability.POSITIONABLE],
+        })
+        place()
+    }
 
     /** @type {Map<string, number>} Block id to the order it was created in. */
     const createdOrder = new Map()
@@ -37,8 +94,12 @@ export const createBlockCapacity = (blocklyInstance, maxBlocks) => {
         if (!workspace) {
             return
         }
+        watchLayout()
         const left = Math.max(0, workspace.remainingCapacity())
-        element.textContent = `You have ${left} block${left === 1 ? '' : 's'} left.`
+        const blocks = `block${left === 1 ? '' : 's'}`
+        element.textContent = inToolbar
+            ? `${left} ${blocks} left`
+            : `You have ${left} ${blocks} left.`
         element.classList.toggle('full', left === 0)
     }
 

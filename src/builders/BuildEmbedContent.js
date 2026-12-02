@@ -10,8 +10,14 @@ import {
     cheatSheetBlockElementNumbers,
 } from './buildCheatSheetContent'
 import createCheatSheetDrawer from '../helpers/cheatSheetDrawerHelper'
-import { ensureProjectName } from '../helpers/popUpHelper'
+import {
+    closePopUpEvent,
+    ensureProjectName,
+    PopUp,
+} from '../helpers/popUpHelper'
 import { setDrawerOpen, toggleDrawer } from '../helpers/drawerHelper'
+import { getRoot } from '../helpers/rootHelper'
+import { historyChangeEvent } from '../classes/editorMode'
 
 /**
  * Message types exchanged with a page that embeds the editor in an iframe
@@ -22,6 +28,9 @@ import { setDrawerOpen, toggleDrawer } from '../helpers/drawerHelper'
  *   proto-ide:change     { code, blockTypes, state } after every edit. In
  *                        line mode `state` is the source and blockTypes [].
  *   proto-ide:escape     Escape was pressed inside the editor.
+ *   proto-ide:send       { ok, brain } or { ok, reason } after every press
+ *                        of Send to Brain (the same detail as the window
+ *                        event of that name; buildBrainButton.js).
  * Accepted from the parent:
  *   proto-ide:task       { goal, markdown, requiredBlocks, hints,
  *                        projectName } fills the task panel beside the
@@ -49,13 +58,59 @@ export const embedMessage = {
     clear: 'proto-ide:clear',
     cheatsheet: 'proto-ide:cheatsheet',
     escape: 'proto-ide:escape',
+    send: 'proto-ide:send',
 }
+
+/**
+ * Asks before the lesson chrome's Clear empties the program, in the
+ * editor's own pop-up (a system confirm is a native alert on an iPad).
+ * @returns {Promise<boolean>} Whether to clear.
+ */
+const confirmClear = () =>
+    new Promise((resolve) => {
+        let answer = false
+        const close = () => Dialog.dispatchEvent(new Event(closePopUpEvent))
+        const Dialog = PopUp(
+            tag('h2', 'Clear the whole program?'),
+            tag('p', 'Every block goes. Undo brings them back.'),
+            tag(
+                'div',
+                { class: 'clear-confirm-buttons' },
+                button(
+                    { type: 'button', class: 'clear-confirm-yes' },
+                    'Clear It',
+                    on('click', () => {
+                        answer = true
+                        close()
+                    }),
+                ),
+                button(
+                    { type: 'button', class: 'clear-confirm-no' },
+                    'Keep It',
+                    on('click', close),
+                ),
+            ),
+        )
+        Dialog.classList.add('clear-confirm')
+        Dialog.addEventListener('close', () => resolve(answer))
+        getRoot().appendChild(Dialog)
+    })
 
 /**
  * Builds the embedded editor: a toolbar (with Send to Brain, the way
  * programs reach the robot), the task drawer on the left, one editor, and
  * the cheatsheet drawer. The host drives it through the returned functions
  * and hears from it through the callbacks.
+ *
+ * Two chromes. `full` (the default) is the IDE's toolbar: the project name,
+ * Send to Brain, Export, Import, Cheatsheet and Clear, with the Disable and
+ * Note buttons on the canvas. `lesson` is for a child in a lesson (PROTO
+ * Learn): Send to Brain first and largest with a line under it saying what
+ * a press does next, Undo, Clear (which asks first), and the blocks-left
+ * count as grey text; no project name, Export, Import, Cheatsheet, Disable
+ * or Note; 44px places to tap on every field; the toolbox's flyout folds
+ * after a block is dragged out of it; and the Devices pop-up has a Done
+ * button and asks before removing a device.
  * @param {object} toolbox Blockly toolbox configuration (already narrowed).
  * @param {object} options Parsed editor parameters (readEditorParams).
  * @param {object} host
@@ -85,9 +140,14 @@ export const createEmbedEditor = async (
         issues = true,
         blockTypes = null,
         send = true,
+        chrome = 'full',
+        startScale,
+        fitOnLoad = false,
+        devicesPopUp = {},
     } = {},
     { root, onChange = () => {}, onEscape = () => {} },
 ) => {
+    const lesson = chrome === 'lesson'
     const taskPanel = buildTaskPanel({ maxBlocks })
 
     /**
@@ -123,6 +183,19 @@ export const createEmbedEditor = async (
             blockTypes,
             // an AudioContext takes seconds to open in an iframe
             sounds: false,
+            startScale,
+            fitOnLoad,
+            // the lesson chrome: big places to tap, no Disable or Note, the
+            // count in the toolbar, the flyout out of the way after a drag
+            hitArea: lesson ? 44 : 0,
+            cornerButtons: !lesson,
+            capacityInToolbar: lesson,
+            closeFlyoutAfterDrag: lesson,
+            devicesPopUp: {
+                ...devicesPopUp,
+                done: lesson,
+                confirmRemove: lesson,
+            },
             onChange: ({ code, state }) => {
                 // a device (a motor set up in Devices) counts as its kind,
                 // so a task can still require a drive_motor
@@ -191,44 +264,89 @@ export const createEmbedEditor = async (
         'aria-label': 'Project name',
     })
 
-    const Toolbar = tag(
-        'tool-bar',
-        ProjectNameInput,
-        // only a program for the real robot goes to the brain; null, not
-        // false, since ellipsi skips null but writes false out as text
-        send
-            ? buildBrainButton({
-                  getProjectName: () => ProjectNameInput.value,
-                  getProjectFiles: (projectName) =>
-                      editor.getProjectFiles(projectName),
-                  getBlockers: () => editor.getSendBlockers?.() ?? [],
-              })
-            : null,
-        button(
-            'Export',
-            on('click', async () => {
-                if (await ensureProjectName(ProjectNameInput)) {
-                    editor.saveCode(ProjectNameInput)
-                }
-            }),
-        ),
-        button(
-            'Import',
-            on('click', () => editor.loadCode(ProjectNameInput)),
-        ),
-        button(
-            'Cheatsheet',
-            on('click', () => toggleDrawer(CheatSheetDrawer)),
-        ),
-        button(
-            'Clear',
-            on('click', () => {
-                if (window.confirm('Clear this program?')) {
-                    editor.setState(null)
-                }
-            }),
-        ),
+    // only a program for the real robot goes to the brain; null, not
+    // false, since ellipsi skips null but writes false out as text
+    const BrainButton = send
+        ? buildBrainButton({
+              getProjectName: () => ProjectNameInput.value,
+              getProjectFiles: (projectName) =>
+                  editor.getProjectFiles(projectName),
+              getBlockers: () => editor.getSendBlockers?.() ?? [],
+              caption: lesson,
+          })
+        : null
+
+    // Undo, as Ctrl+Z, within reach on a touch screen (the lesson chrome)
+    const UndoButton = lesson
+        ? button(
+              {
+                  type: 'button',
+                  class: 'history-button undo-button',
+                  'aria-label': 'Undo',
+                  disabled: true,
+              },
+              tag('span', { class: 'undo-icon', 'aria-hidden': 'true' }, '↶'),
+              tag('span', 'Undo'),
+              on('click', () => {
+                  editor.history?.undo()
+                  updateUndo()
+              }),
+          )
+        : null
+    const updateUndo = () => {
+        if (UndoButton) {
+            UndoButton.disabled = !editor.history?.canUndo()
+        }
+    }
+    if (UndoButton) {
+        document.addEventListener(historyChangeEvent, updateUndo)
+    }
+
+    const ClearButton = button(
+        'Clear',
+        { type: 'button', class: 'clear-button' },
+        on('click', async () => {
+            const clear = lesson
+                ? await confirmClear()
+                : window.confirm('Clear this program?')
+            if (clear) {
+                editor.setState(null)
+                updateUndo()
+            }
+        }),
     )
+
+    const Toolbar = lesson
+        ? tag(
+              'tool-bar',
+              { class: 'lesson-toolbar' },
+              BrainButton,
+              UndoButton,
+              ClearButton,
+              editor.capacityElement ?? null,
+          )
+        : tag(
+              'tool-bar',
+              ProjectNameInput,
+              BrainButton,
+              button(
+                  'Export',
+                  on('click', async () => {
+                      if (await ensureProjectName(ProjectNameInput)) {
+                          editor.saveCode(ProjectNameInput)
+                      }
+                  }),
+              ),
+              button(
+                  'Import',
+                  on('click', () => editor.loadCode(ProjectNameInput)),
+              ),
+              button(
+                  'Cheatsheet',
+                  on('click', () => toggleDrawer(CheatSheetDrawer)),
+              ),
+              ClearButton,
+          )
 
     // ---- the host's controls -----------------------------------------------
 
@@ -272,6 +390,7 @@ export const createEmbedEditor = async (
 
     const dispose = () => {
         root.removeEventListener('keydown', onKeyDown)
+        document.removeEventListener(historyChangeEvent, updateUndo)
         editor.dispose?.()
     }
 
@@ -285,6 +404,9 @@ export const createEmbedEditor = async (
     if (view) {
         root.classList.add('embed-view')
     }
+    if (lesson) {
+        root.classList.add('embed-lesson')
+    }
 
     // for a host that runs the program and lights up the running block
     const highlight = (id) => editor.highlight?.(id ?? null)
@@ -294,6 +416,8 @@ export const createEmbedEditor = async (
     // for a host that lets the learner bring in an earlier program
     const addBlocks = (state, clientX, clientY) =>
         editor.addBlocks?.(state, clientX, clientY)
+    // for a host that wants the whole program in view again
+    const fit = () => editor.fit?.() ?? false
 
     const controls = {
         setTask,
@@ -303,6 +427,7 @@ export const createEmbedEditor = async (
         getTracedCode,
         partBox,
         addBlocks,
+        fit,
         dispose,
     }
 
@@ -337,6 +462,12 @@ export default async (toolbox, options = {}) => {
         onChange: (detail) => post({ type: embedMessage.change, ...detail }),
         onEscape: () => post({ type: embedMessage.escape }),
     })
+
+    // a send's outcome goes to the parent too, which cannot hear the
+    // iframe's own window events
+    window.addEventListener(embedMessage.send, (event) =>
+        post({ type: embedMessage.send, ...event.detail }),
+    )
 
     window.addEventListener('message', (event) => {
         if (event.source !== window.parent || !event.data?.type) {
