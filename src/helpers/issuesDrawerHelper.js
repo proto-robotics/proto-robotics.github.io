@@ -8,9 +8,7 @@
 import { button, on, tag } from 'ellipsi'
 
 import { createDrawer, openDrawer } from './drawerHelper'
-
-/** How many issues the list shows before "N more issues". */
-const SHOWN = 5
+import { issueSign, issuesShownEvent, worstOf } from './issueSignHelper'
 
 /**
  * One problem with the program.
@@ -83,6 +81,10 @@ export const createIssuesDrawer = () => {
         tabLabel: 'Issues',
         panelContent: [tag('h2', 'Issues'), Status, List],
     })
+    // the tab: the warning sign over its name, while there is an issue
+    const { Sign, set: setSign } = issueSign()
+    const Label = tag('span', { class: 'drawer-tab__label' }, 'Issues')
+    tab.replaceChildren(Sign, Label)
     // a click in the drawer is not a click on the editor under it
     drawer.addEventListener('click', (event) => event.stopPropagation())
 
@@ -97,10 +99,20 @@ export const createIssuesDrawer = () => {
             ? `${issue.where}: ${issue.message}`
             : issue.message
         const className = `verify-issue verify-issue-${severityOf(issue.severity)}`
+        // one that shows where it is has a round arrow at its end, which
+        // looks like a button to press (the whole row is one)
+        const Go = () => {
+            const Arrow = tag('span', { class: 'verify-issue__go', 'aria-hidden': 'true' })
+            Arrow.innerHTML =
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" ' +
+                'stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>'
+            return Arrow
+        }
         const Item = issue.onClick
             ? button(
-                  { type: 'button', class: `${className} verify-issue-link` },
-                  text,
+                  { type: 'button', class: `${className} verify-issue-link`, title: 'Go to it' },
+                  tag('span', { class: 'verify-issue__text' }, text),
+                  Go(),
                   on('click', issue.onClick),
               )
             : tag('div', { class: className }, text)
@@ -111,13 +123,13 @@ export const createIssuesDrawer = () => {
         return Item
     }
 
-    /** The issues last shown, so one block's can be brought to the top. */
+    /** The issues last shown, so one block's can be found in them. */
     let shown = []
-    /** The block whose issues stay first and marked (its warning was pressed). */
+    /** The block whose issues stay marked (its warning was pressed). */
     let focused = null
 
     /**
-     * Opens the drawer with one block's issues first in the list.
+     * Opens the drawer, marks one block's issues and scrolls the list to them.
      * @param {string} blockId
      * @returns {HTMLElement[]} Their rows, or none when it has none.
      */
@@ -129,33 +141,23 @@ export const createIssuesDrawer = () => {
         }
         show(shown)
         openDrawer(drawer)
-        return [...List.querySelectorAll('[data-block-id]')].filter(
+        const rows = [...List.querySelectorAll('[data-block-id]')].filter(
             (Item) => Item.dataset.blockId === blockId,
         )
+        // the list scrolls to them (once the drawer has slid open)
+        requestAnimationFrame(() => rows[0]?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+        return rows
     }
 
     const show = (issues = []) => {
-        // the marked block's issues first, each time the list is redrawn
-        if (focused) {
-            issues = [
-                ...issues.filter((issue) => issue.blockId === focused),
-                ...issues.filter((issue) => issue.blockId !== focused),
-            ]
-        }
         shown = issues
-        List.replaceChildren(...issues.slice(0, SHOWN).map(item))
-        if (issues.length > SHOWN) {
-            const more = issues.length - SHOWN
-            List.append(
-                tag(
-                    'div',
-                    { class: 'verify-issue verify-issue-more' },
-                    `${more} more issue${more === 1 ? '' : 's'}`,
-                ),
-            )
-        }
-        tab.textContent = issues.length ? `Issues (${issues.length})` : 'Issues'
+        // every issue (the drawer scrolls)
+        List.replaceChildren(...issues.map(item))
+        Label.textContent = issues.length ? `Issues (${issues.length})` : 'Issues'
         const { error, warning } = countBySeverity(issues)
+        setSign(worstOf({ error, warning }))
+        // (Send to Brain wears the sign too, buildBrainButton.js)
+        document.dispatchEvent(new CustomEvent(issuesShownEvent, { detail: { error, warning } }))
         setStatus(
             !issues.length
                 ? 'success'
@@ -170,7 +172,7 @@ export const createIssuesDrawer = () => {
 
     const checking = () => {
         setStatus('checking', 'Checking...')
-        tab.textContent = 'Checking'
+        Label.textContent = 'Checking'
         List.replaceChildren()
     }
 

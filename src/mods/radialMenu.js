@@ -34,10 +34,13 @@ import { blockEntries, categoryLooks, loopBlockTypes, stepBlockTypes } from '../
 import { clipboardStacks, copyToClipboard, removeFromClipboard } from '../helpers/clipboardHelper'
 import { openCheatSheetDrawerEvent } from '../helpers/cheatSheetDrawerHelper'
 import { showToast } from '../helpers/toastHelper'
+import { closeOnClickOutside, closePopUpEvent, PopUp } from '../helpers/popUpHelper'
+import { getRoot } from '../helpers/rootHelper'
 import { toggleBlockDisabled } from './clickModes'
 import { dragLocks } from './mods'
-import { addNote, addNoteBy, noteLinked, unlinkNote } from './notes'
+import { addNote, addNoteBy, linkNote, noteLinked, unlinkNote } from './notes'
 import { insideLoop } from './stepBlocks'
+import { blockBoxes, dropMove, planLayout } from './stackLayout'
 import { setNumberPadKey, usesNumberPad } from './numberPad'
 import { cornerMosaicsIn } from '../helpers/mosaicHelper'
 
@@ -57,6 +60,8 @@ const LUCIDE = {
     tidy: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
     note: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
     puzzle: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
     unlink: '<path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" x2="8" y1="2" y2="5"/><line x1="2" x2="5" y1="8" y2="8"/><line x1="16" x2="16" y1="19" y2="22"/><line x1="19" x2="22" y1="16" y2="16"/>',
     collapse: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
     expand: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
@@ -74,6 +79,8 @@ const LUCIDE = {
     zoomOut: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/>',
     fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
     map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
+    // the View button: a round menu (a ring in seven wedges, as the block ring has) with an eye in it
+    view: '<path stroke-width="3.4" stroke-linecap="butt" d="M9.34 3.93A8.5 8.5 0 0 1 14.66 3.93M16.66 4.89A8.5 8.5 0 0 1 19.97 9.04M20.46 11.21A8.5 8.5 0 0 1 19.28 16.39M17.9 18.12A8.5 8.5 0 0 1 13.11 20.43M10.89 20.43A8.5 8.5 0 0 1 6.1 18.12M4.72 16.39A8.5 8.5 0 0 1 3.54 11.21M4.03 9.04A8.5 8.5 0 0 1 7.34 4.89"/><path stroke-width="1.6" d="M8 12Q12 8.4 16 12 12 15.6 8 12Z"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/>',
     eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
     clipboard: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
@@ -265,6 +272,62 @@ const registerPlaceholders = () => {
  *     act: () => void, opens?: boolean}} RingItem
  */
 
+/** Sizes of a ring's buttons (styles.css, .ring-wheel__tile and __label). */
+const RING_SIZES = {
+    full: { tile: 46, gap: 4, font: 12 },
+    compact: { tile: 32, gap: 2, font: 10.5 },
+}
+let measurer = null
+/** How wide a ring button's name is, in px (its font is the page's, bold). */
+const labelWidth = (text, font) => {
+    measurer ??= document.createElement('canvas').getContext('2d')
+    measurer.font = `800 ${font}px ${getComputedStyle(document.body).fontFamily}`
+    return measurer.measureText(text).width
+}
+
+/**
+ * The radius a ring needs for every button's name to sit inside its own
+ * wedge: from `least` up, until each name's box is clear of the hub, the
+ * rim and the wedge's sides. (Ring and wedge places as in ringWheel.)
+ */
+const ringRadiusFor = (items, least, compact) => {
+    const count = items.length
+    if (count < 2) return least
+    const { tile, gap, font } = RING_SIZES[compact ? 'compact' : 'full']
+    const height = font * 1.3
+    const widths = items.map((item) => labelWidth(item.label, font) + 4)
+    const step = (2 * Math.PI) / count
+    const first = count === 2 ? Math.PI : -Math.PI / 2
+    const MARGIN = 3
+    const fits = (radius) => {
+        const hub = radius * 0.34
+        const outer = radius - 4
+        const out = (hub + radius) / 2 + 2
+        return widths.every((width, index) => {
+            const angle = first + index * step
+            // the name's middle: under the tile, the button centred on `out`
+            const x = Math.cos(angle) * out
+            const y = Math.sin(angle) * out + (tile + gap) / 2
+            return [
+                [x - width / 2, y - height / 2],
+                [x + width / 2, y - height / 2],
+                [x - width / 2, y + height / 2],
+                [x + width / 2, y + height / 2],
+            ].every(([px, py]) => {
+                const far = Math.hypot(px, py)
+                if (far < hub + MARGIN || far > outer - MARGIN) return false
+                // how far round from the wedge's middle line, as a distance
+                let turn = Math.atan2(py, px) - angle
+                turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+                return Math.abs(turn) <= step / 2 && far * Math.sin(step / 2 - Math.abs(turn)) >= MARGIN
+            })
+        })
+    }
+    let radius = least
+    while (!fits(radius) && radius < least * 1.6) radius += 4
+    return radius
+}
+
 /**
  * A small wheel, drawn like the block wheel: a coloured wedge per button
  * with its icon on a white tile and its name, round a white hub that is
@@ -275,8 +338,9 @@ const registerPlaceholders = () => {
 const ringWheel = (items, middle, scale = 1) => {
     const count = items.length
     const compact = scale < 1
-    const radius =
+    const least =
         (count === 1 ? 114 : count <= 2 ? 124 : count <= 4 ? 130 : count <= 7 ? 150 : 172) * scale
+    const radius = ringRadiusFor(items, least, compact)
     const hub = radius * 0.34
     const Wheel = el('div', 'wheel ring-wheel__disc')
     Wheel.style.width = Wheel.style.height = `${radius * 2}px`
@@ -358,7 +422,7 @@ const outerArc = (Wheel, radius, angle, children, scale = 1) => {
     const compact = scale < 1
     const inner = radius + OUTER_GAP * scale
     // (deep enough on a small ring for a tile and its name under it)
-    const outer = inner + Math.max(68, OUTER_BAND * scale)
+    const outer = inner + Math.max(76, OUTER_BAND * scale)
     const Arc = el('div', 'ring-wheel__outer')
     const Disc = document.createElementNS(SVG_NS, 'svg')
     Disc.setAttribute('class', 'wheel-disc')
@@ -373,8 +437,8 @@ const outerArc = (Wheel, radius, angle, children, scale = 1) => {
     })
     Arc.append(Disc)
     // each button gets about as much arc as a tile and its name need (the
-    // longest, Delete Stack, on the small ring too)
-    const step = Math.min(Math.PI / 4, (compact ? 86 : 104) / ((inner + outer) / 2))
+    // longest, Clipboard, on the small ring too)
+    const step = Math.min(Math.PI / 4, (compact ? 108 : 104) / ((inner + outer) / 2))
     const start = angle - (step * (children.length - 1)) / 2
     const middle = (inner + outer) / 2
     const parts = children.map((item, index) => {
@@ -460,9 +524,11 @@ export const openRingMenu = (Anchor, items) => {
  * @param {Blockly.WorkspaceSvg} workspace
  * @param {HTMLElement} Canvas The element around the canvas (positioned).
  * @param {{openDevices?: () => void, multiselect?: () => object,
- *     revealIssues?: (blockId: string) => HTMLElement[]}} [hooks]
- *     The editor's Devices pop-up, its multiselect plugin, and the Issues
- *     drawer opened at a block's issues (their rows).
+ *     revealIssues?: (blockId: string) => HTMLElement[],
+ *     showCode?: (block: object) => void}} [hooks]
+ *     The editor's Devices pop-up, its multiselect plugin, the Issues
+ *     drawer opened at a block's issues (their rows), and the Code tab
+ *     opened at a block's lines.
  * @returns {() => void} Stops it.
  */
 export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
@@ -620,7 +686,17 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
      * Closes the open menu, and the ghost of where a block would go, unless
      * `keep`: a menu opening the next one keeps the ghost.
      */
+    /** The block whose ring is open: tapping it selected it. */
+    let ringBlock = null
     const close = (options) => {
+        // that block is not left selected (with its outline) once its ring
+        // is done: not after X, nor a tap off it, nor what was picked on
+        // it (a step that opens more, like Add, keeps it till that is
+        // done; Select keeps its picks)
+        if (ringBlock && !options?.keep && !SelectBar) {
+            ringBlock = null
+            Blockly.getFocusManager().focusNode(workspace)
+        }
         openedBy?.classList.remove('is-open')
         for (const Button of Column?.children ?? []) Button.classList.remove('is-open')
         const from = openedBy
@@ -728,11 +804,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 slot.block.nextConnection.connect(placeholder.previousConnection)
             } else {
                 // over a stack: the stack stays where it is
-                const was = slot.block.getRelativeToSurfaceXY()
-                placeholder.nextConnection.connect(slot.block.previousConnection)
-                Blockly.renderManagement.triggerQueuedRenders(workspace)
-                const now = slot.block.getRelativeToSurfaceXY()
-                placeholder.moveBy(was.x - now.x, was.y - now.y)
+                joinAbove(placeholder, slot.block)
             }
             return placeholder
         })
@@ -884,12 +956,53 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                     new Blockly.utils.Coordinate(press.x, press.y),
                 )
                 block.moveTo(at)
+                // (off any stack already there)
+                moveClear(block)
             }
-            Blockly.common.setSelected(block)
+            // (it pulses where it went; it is not left selected)
+            leaveUnselected()
             requestAnimationFrame(() => pulse(block))
         } finally {
             Blockly.Events.setGroup(false)
         }
+    }
+
+    /**
+     * The block panel's tiles take every touch (touch-action: none in
+     * styles.css), so a finger's drag up or down the panel would not scroll
+     * it. When the press first moves more up or down than across, on a
+     * touch screen, in a list that scrolls, the list follows the finger
+     * until it lets go, and nothing is dragged out.
+     * @param {PointerEvent} down The press.
+     * @param {PointerEvent} move Its first move past the drag distance.
+     * @param {Element} Inside What was pressed.
+     * @returns {boolean} Whether the press scrolls the list.
+     */
+    const scrollsList = (down, move, Inside) => {
+        const List = Inside.closest('.block-grid__body')
+        if (
+            down.pointerType === 'mouse' ||
+            !List ||
+            List.scrollHeight <= List.clientHeight ||
+            Math.abs(move.clientY - down.clientY) <= Math.abs(move.clientX - down.clientX)
+        ) {
+            return false
+        }
+        let y = down.clientY
+        const follow = (next) => {
+            List.scrollTop += y - next.clientY
+            y = next.clientY
+        }
+        const end = () => {
+            document.removeEventListener('pointermove', follow, true)
+            document.removeEventListener('pointerup', end, true)
+            document.removeEventListener('pointercancel', end, true)
+        }
+        follow(move)
+        document.addEventListener('pointermove', follow, true)
+        document.addEventListener('pointerup', end, true)
+        document.addEventListener('pointercancel', end, true)
+        return true
     }
 
     /**
@@ -916,6 +1029,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 return
             }
             stop()
+            if (scrollsList(down, move, svg)) return
             // where on the block it was taken, in its own units, or its
             // middle when the press was on the wedge around it
             const frame = svg.getBoundingClientRect()
@@ -1142,6 +1256,16 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             const column = Column?.getBoundingClientRect()
             if (column?.width && Math.abs(y - (column.top + column.height / 2 - box.top)) < column.height / 2 + reach) {
                 left = Math.min(Math.max(left, column.right - box.left + 8 + reach), box.width - reach)
+            }
+            // left of the drawers' tabs down the right (Cheatsheet, Code,
+            // Issues), where it would reach them
+            for (const Tab of document.querySelectorAll('.drawer-tab')) {
+                const tab = Tab.getBoundingClientRect()
+                if (!tab.width || tab.left - box.left > box.width + reach) continue
+                const tabTop = tab.top - box.top
+                const tabBottom = tab.bottom - box.top
+                if (y + reach < tabTop || y - reach > tabBottom) continue
+                left = Math.min(left, tab.left - box.left - 8 - reach)
             }
             // clear of the buttons in the corners too: below Add Block and
             // Devices, above Tidy Up and View, when it reaches across them
@@ -1785,6 +1909,48 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         return last
     }
 
+    /**
+     * Joins `top` (a block or stack just made) over the stack `under`,
+     * which stays where it is. Joined the other way round, Blockly moves
+     * `under` to `top`, made at the canvas's corner: for a moment the
+     * program is somewhere else, and the view, held to where the program
+     * is, jumps there (zoomed in, far). So `top` is lined up first.
+     */
+    const joinAbove = (top, under) => {
+        // drawn, so its connections are where they will be
+        Blockly.renderManagement.triggerQueuedRenders(workspace)
+        const joint = lastOf(top).nextConnection
+        const socket = under.previousConnection
+        const was = under.getRelativeToSurfaceXY()
+        top.moveBy(socket.x - joint.x, socket.y - joint.y)
+        joint.connect(socket)
+        Blockly.renderManagement.triggerQueuedRenders(workspace)
+        // (lined up, `under` has not moved; this is only a safety)
+        const now = under.getRelativeToSurfaceXY()
+        if (now.x !== was.x || now.y !== was.y) top.moveBy(was.x - now.x, was.y - now.y)
+    }
+
+    /**
+     * Moves a stack just put on the canvas down until it lies on no other
+     * stack: a second block added at the same spot goes under the first,
+     * not on it (where both would be marked as lying on each other).
+     */
+    const moveClear = (block) => {
+        Blockly.renderManagement.triggerQueuedRenders(workspace)
+        const GAP = 16
+        for (let tries = 0; tries < 20; tries++) {
+            const own = block.getBoundingRectangle()
+            const hit = workspace
+                .getTopBlocks(false)
+                .filter((other) => other !== block && other !== Ghost && !other.isDisposed())
+                .map((other) => other.getBoundingRectangle())
+                .filter((r) => own.left < r.right && r.left < own.right && own.top < r.bottom && r.top < own.bottom)
+            if (!hit.length) return
+            const below = Math.max(...hit.map((r) => r.bottom))
+            block.moveBy(0, below + GAP - own.top)
+        }
+    }
+
     /** Whether `block` (or the stack it tops) can go in a slot. */
     const slotFits = (slot, block) => {
         // a free spot on the canvas takes any block
@@ -1824,6 +1990,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             })
             if (slot.side === 'free') {
                 block.moveTo(new Blockly.utils.Coordinate(slot.at.x, slot.at.y))
+                moveClear(block)
             } else if (slot.side === 'inside') {
                 slot.connection.connect(block.previousConnection)
             } else if (slot.side === 'input') {
@@ -1832,14 +1999,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 slot.block.nextConnection.connect(block.previousConnection)
             } else {
                 // the block under stays where it was; the new one goes on top
-                const was = slot.block.getRelativeToSurfaceXY()
-                lastOf(block).nextConnection.connect(slot.block.previousConnection)
-                // (Blockly moves the joined blocks when it next draws)
-                Blockly.renderManagement.triggerQueuedRenders(workspace)
-                const now = slot.block.getRelativeToSurfaceXY()
-                block.moveBy(was.x - now.x, was.y - now.y)
+                joinAbove(block, slot.block)
             }
-            Blockly.common.setSelected(block)
+            // (it pulses where it went; it is not left selected)
+            leaveUnselected()
             requestAnimationFrame(() => pulse(block))
         } finally {
             Blockly.Events.setGroup(false)
@@ -1921,7 +2084,58 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             colour: VIEW_COLOUR,
             act: doThen(() => setAllCollapsed(false)),
         },
+        {
+            icon: 'trash',
+            label: 'Delete All',
+            colour: DELETE_COLOUR,
+            act: doThen(() => askDeleteAll()),
+        },
     ]
+
+    /**
+     * Delete All, on View: asks first (are you sure?), then deletes every
+     * block and note on the canvas as one undo. The devices stay.
+     */
+    const askDeleteAll = () => {
+        const blocks = workspace.getTopBlocks(false).flatMap((top) => top.getDescendants(false)).filter((block) => !block.isShadow())
+        const notes = workspace.getTopComments(false)
+        if (!blocks.length && !notes.length) {
+            showToast('info', 'Nothing to delete', 'The canvas is already empty.')
+            return
+        }
+        const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
+        const what = [blocks.length && count(blocks.length, 'block'), notes.length && count(notes.length, 'note')]
+            .filter(Boolean)
+            .join(' and ')
+        const close = () => Dialog.dispatchEvent(new Event(closePopUpEvent))
+        const Cancel = el('button', 'brain-missing-choose')
+        Cancel.type = 'button'
+        Cancel.textContent = 'Cancel'
+        Cancel.addEventListener('click', close)
+        const Delete = el('button', 'delete-all-confirm')
+        Delete.type = 'button'
+        Delete.textContent = 'Delete All'
+        Delete.addEventListener('click', () => {
+            close()
+            Blockly.Events.setGroup(true)
+            try {
+                for (const top of workspace.getTopBlocks(false)) top.dispose(false)
+                for (const note of workspace.getTopComments(false)) note.dispose()
+            } finally {
+                Blockly.Events.setGroup(false)
+            }
+            showToast('success', 'Deleted everything', 'Undo brings it back.')
+        })
+        const Title = el('h2')
+        Title.textContent = 'Delete everything?'
+        const Words = el('p')
+        Words.textContent = `This deletes all ${what} on the canvas. Your devices stay. Undo (the arrow at the top) brings them back.`
+        const Buttons = el('div', 'brain-missing-buttons')
+        Buttons.append(Cancel, Delete)
+        const Dialog = PopUp(Title, Words, Buttons)
+        closeOnClickOutside(Dialog)
+        getRoot().appendChild(Dialog)
+    }
 
     /** Folds every stack on the canvas up, or opens them all, as one undo. */
     const setAllCollapsed = (collapsed) => {
@@ -2246,33 +2460,32 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         refreshSelectBar()
     }
 
+    /**
+     * A wedge that opens an arc of `children`; with only one, that one
+     * sits on the ring itself (an arc of one is a tap for nothing).
+     * @param {RingItem} group The wedge (icon, label, colour).
+     * @param {RingItem[]} children Its buttons.
+     */
+    const groupOf = (group, children) =>
+        children.length > 1 ? [{ ...group, children }] : children
+
+    /**
+     * A block's ring, grouped by what is done: Add (a block over or under
+     * it, a note), Copy, Delete, View, then Select, Turn Off and Help.
+     */
     const blockChanges = (block) => {
         const off = block.hasDisabledReason(Blockly.constants.MANUALLY_DISABLED)
-        return [
-            {
-                icon: 'copy',
-                label: 'Copy',
-                act: doThen(() => {
-                    const copy = Blockly.clipboard.paste(
-                        block.toCopyData(),
-                        workspace,
-                    )
-                    if (copy) {
-                        Blockly.common.setSelected(copy)
-                        pulse(copy)
-                    }
-                }),
-            },
-            {
-                icon: 'note',
-                label: 'Note',
-                // the gold of Note in the categories
-                colour: NOTE_COLOUR,
-                // by the block on the side nearest the ring's middle,
-                // already linked to it
-                act: () => {
-                    const middle = ringMiddle()
-                    close()
+        const note = {
+            icon: 'note',
+            label: 'Note',
+            // the gold of Note in the categories
+            colour: NOTE_COLOUR,
+            // by the block on the side nearest the ring's middle,
+            // already linked to it
+            act: () => {
+                const middle = ringMiddle()
+                close()
+                editNote(
                     addNoteBy(
                         workspace,
                         block,
@@ -2280,81 +2493,101 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                             workspace,
                             new Blockly.utils.Coordinate(middle.x, middle.y),
                         ),
-                    ).select?.()
-                },
+                    ),
+                )
             },
-            // a block put in just over or under it, between it and its
-            // neighbours (a tap there finds no free slot when it has them)
-            ...insertItems(block),
-            // the rest, on an arc outside the ring
-            {
-                icon: 'more',
-                label: 'More',
-                children: [
-                {
-                    icon: 'clipboard',
-                    label: 'Clipboard',
-                    colour: CLIPBOARD_COLOUR,
-                    act: doThen(() => {
-                        if (copyToClipboard(workspace, [block])) {
-                            showToast('success', 'On the clipboard', 'Find it under Clipboard on the left.')
-                            greyColumn()
-                        }
-                    }),
-                },
-                {
-                    icon: 'select',
-                    label: 'Select',
-                    act: () => startSelecting(block),
-                },
-                {
-                    icon: block.isCollapsed() ? 'expand' : 'collapse',
-                    label: block.isCollapsed() ? 'Expand' : 'Collapse',
-                    act: grouped(() => block.setCollapsed(!block.isCollapsed())),
-                },
-                // this block and every block under it, as one undo step (the
-                // blocks above it stay)
-                {
-                    icon: 'trash',
-                    label: 'Delete Stack',
-                    colour: DELETE_COLOUR,
-                    act: doThen(() => {
-                        Blockly.Events.setGroup(true)
-                        try {
-                            if (!block.isDisposed()) block.dispose(false, true)
-                        } finally {
-                            Blockly.Events.setGroup(false)
-                        }
-                    }),
-                },
-                // where a block has slots, they can sit in its line or under it
-                ...(!block.isCollapsed() &&
-                block.inputList.some((input) => input.type === Blockly.inputs.inputTypes.VALUE)
-                    ? [
-                          {
-                              icon: 'inputs',
-                              // (short, for the small arc; the icon shows the swap)
-                              label: 'Inputs',
-                              act: grouped(() => block.setInputsInline(!block.getInputsInline())),
-                          },
-                      ]
+        }
+        const copy = {
+            icon: 'copy',
+            label: 'Copy',
+            act: doThen(() => {
+                const made = Blockly.clipboard.paste(block.toCopyData(), workspace)
+                if (made) {
+                    leaveUnselected()
+                    pulse(made)
+                }
+            }),
+        }
+        const toClipboard = {
+            icon: 'clipboard',
+            label: 'Clipboard',
+            colour: CLIPBOARD_COLOUR,
+            act: doThen(() => {
+                if (copyToClipboard(workspace, [block])) {
+                    showToast('success', 'On the clipboard', 'Find it under Clipboard on the left.')
+                    greyColumn()
+                }
+            }),
+        }
+        // the block alone: the blocks under it move up into its place
+        const deleteBlock = {
+            icon: 'trash',
+            label: block.getNextBlock() ? 'Block' : 'Delete',
+            colour: DELETE_COLOUR,
+            act: doThen(() => {
+                Blockly.Events.setGroup(true)
+                block.checkAndDelete()
+                Blockly.Events.setGroup(false)
+            }),
+        }
+        // this block and every block under it, as one undo step (the
+        // blocks above it stay); only when there are blocks under it
+        const deleteStack = block.getNextBlock()
+            ? [
+                  {
+                      icon: 'trash',
+                      label: 'Stack',
+                      colour: DELETE_COLOUR,
+                      act: doThen(() => {
+                          Blockly.Events.setGroup(true)
+                          try {
+                              if (!block.isDisposed()) block.dispose(false, true)
+                          } finally {
+                              Blockly.Events.setGroup(false)
+                          }
+                      }),
+                  },
+              ]
+            : []
+        const collapse = {
+            icon: block.isCollapsed() ? 'expand' : 'collapse',
+            label: block.isCollapsed() ? 'Expand' : 'Collapse',
+            act: grouped(() => block.setCollapsed(!block.isCollapsed())),
+        }
+        // where a block has slots, they can sit in its line or under it
+        const inputs =
+            !block.isCollapsed() &&
+            block.inputList.some((input) => input.type === Blockly.inputs.inputTypes.VALUE)
+                ? [
+                      {
+                          icon: 'inputs',
+                          // (short, for the small arc; the icon shows the swap)
+                          label: 'Inputs',
+                          act: grouped(() => block.setInputsInline(!block.getInputsInline())),
+                      },
+                  ]
+                : []
+        return [
+            ...groupOf({ icon: 'plus', label: 'Add', colour: PLACEHOLDER_COLOUR }, [...insertItems(block), note]),
+            ...groupOf({ icon: 'copy', label: 'Copy' }, [copy, toClipboard]),
+            ...groupOf({ icon: 'trash', label: 'Delete', colour: DELETE_COLOUR }, [deleteBlock, ...deleteStack]),
+            ...groupOf({ icon: 'eye', label: 'View' }, [
+                collapse,
+                ...inputs,
+                // its lines in the Code tab, marked
+                ...(hooks.showCode
+                    ? [{ icon: 'code', label: 'Code', act: doThen(() => hooks.showCode(block)) }]
                     : []),
-                ],
+            ]),
+            {
+                icon: 'select',
+                label: 'Select',
+                act: () => startSelecting(block),
             },
             {
                 icon: 'power',
                 label: off ? 'Turn On' : 'Turn Off',
                 act: doThen(() => toggleBlockDisabled(block)),
-            },
-            {
-                icon: 'trash',
-                label: 'Delete',
-                colour: DELETE_COLOUR,
-                act: doThen(() => {
-                    Blockly.Events.setGroup(true)
-                    block.checkAndDelete()
-                    Blockly.Events.setGroup(false)
-                }),
             },
             {
                 icon: 'help',
@@ -2458,10 +2691,61 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         }, start, true)
     }
 
-    // a click on a note: take its link off, or delete it
+    /**
+     * Opens a note's words for typing. Otherwise they cannot be pressed
+     * (styles.css): a press on them moves the note, and a tap opens its
+     * ring, as on a block. They close again when the typing stops.
+     */
+    const editNote = (note) => {
+        const root = note.getSvgRoot()
+        const Words = root.querySelector('textarea')
+        if (!Words) return
+        note.setCollapsed?.(false)
+        root.classList.add('protoNoteEditing')
+        Words.addEventListener('blur', () => root.classList.remove('protoNoteEditing'), { once: true })
+        Words.focus({ preventScroll: true })
+        Words.setSelectionRange(Words.value.length, Words.value.length)
+    }
+
+    /**
+     * Link on a note's ring: the next tap on a block links the note to it.
+     * A tap anywhere else leaves the note as it was.
+     */
+    const pickLinkFor = (note) => {
+        const root = note.getSvgRoot()
+        root.classList.add('protoNoteLinking')
+        showToast('info', 'Tap a block to link this note to it')
+        const onPick = (event) => {
+            document.removeEventListener('pointerdown', onPick, true)
+            root.classList.remove('protoNoteLinking')
+            if (note.isDeadOrDying()) return
+            let block = workspace.getBlockById(event.target.closest?.('[data-id]')?.dataset.id)
+            while (block?.isShadow()) block = block.getParent()
+            if (!block || !Canvas.contains(event.target)) return
+            // (the tap only links: no ring, no drag)
+            event.preventDefault()
+            event.stopPropagation()
+            Blockly.Events.setGroup(true)
+            linkNote(workspace, note, block)
+            Blockly.Events.setGroup(false)
+        }
+        document.addEventListener('pointerdown', onPick, true)
+    }
+
+    // a tap on a note: write in it, link it, take its link off, copy or delete it
     const noteMenu = (note) =>
         ring(
             [
+                {
+                    icon: 'pencil',
+                    label: 'Edit Text',
+                    act: doThen(() => editNote(note)),
+                },
+                {
+                    icon: 'link',
+                    label: noteLinked(workspace, note) ? 'Relink' : 'Link',
+                    act: doThen(() => pickLinkFor(note)),
+                },
                 ...(noteLinked(workspace, note)
                     ? [
                           {
@@ -2494,11 +2778,11 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         )
 
     // A click on a note (a press that did not move) opens its ring, but
-    // not on its text (that is for writing), its own icons or its resize
-    // corner. Blockly reports no click for a note, so the page's own
-    // presses are watched.
+    // not on its text while it is being written (editNote), its own icons
+    // or its resize corner. Blockly reports no click for a note, so the
+    // page's own presses are watched.
     const NOT_FOR_RING =
-        'textarea, .blocklyDeleteIcon, .blocklyFoldoutIcon, .blocklyResizeHandle, .protoNoteBar'
+        'textarea, .blocklyDeleteIcon, .blocklyFoldoutIcon, .blocklyResizeHandle'
     let noteDown = null
     const onNoteDown = (event) => {
         const on = event.target.closest?.('.blocklyComment')
@@ -2665,10 +2949,10 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     document.addEventListener('pointerup', onNoteUp, true)
 
     /**
-     * Insert, with Above and Below on its arc: the Add Block placeholder
-     * goes in just over or under the block, the blocks round it make room,
-     * and the panel opens with what fits there. None for a block that
-     * plugs into a slot (it has no over or under).
+     * Above and Below, on Add's arc: the Add Block placeholder goes in just
+     * over or under the block, the blocks round it make room, and the panel
+     * opens with what fits there. None for a block that plugs into a slot
+     * (it has no over or under).
      */
     const insertItems = (block) => {
         const children = []
@@ -2696,63 +2980,237 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 ),
             })
         }
-        return children.length
-            ? [{ icon: 'insert', label: 'Insert', colour: PLACEHOLDER_COLOUR, children }]
-            : []
+        return children
     }
 
     // a click on a block: what can be done to it
-    const blockMenu = (block) =>
-        ring(blockChanges(block), { icon: 'x', label: 'Close', act: close }, { scale: 0.6 })
+    const blockMenu = (block) => {
+        ring(blockChanges(block), { icon: 'x', label: 'Close', act: close }, { scale: 0.75 })
+        ringBlock = block
+    }
 
     // ---- stacks lying on each other ----
-    // A stack dropped over another hides it: both pulse red, and the one on
-    // top lets the one under it show through, until one is moved off.
+    // No stack is left lying on another: it slides off, with a trail of
+    // arrows that fades, as one undo step. Where each goes is
+    // stackLayout.js's: in one move, to the nearest place where it lies on
+    // nothing, rather on screen than off it.
+    //   - a stack just dropped by a drag moves (not what it was dropped
+    //     on); only when its nearest clear place is far (FAR_PX) does it
+    //     go back along the way it was dragged instead;
+    //   - any other overlap (a stack grew, opened, was pasted): the
+    //     smaller stack moves.
     // (Checked after each change, not during a drag: Blockly's own
-    // snapping shows there.)
+    // snapping shows there. Only with the simplified menu on.)
+    const SLIDE_MS = 320
+    /** A dropped stack's nearest clear place further than this, on screen, is far. */
+    const FAR_PX = 160
     let overlapTimer = 0
-    const markOverlaps = () => {
-        overlapTimer = 0
-        const tops = workspace
+    let sliding = false
+    /** Where the stack being dragged has been (workspace units), and the one just dropped. */
+    let dragPath = null
+    let dropped = null
+    /** The undo step of the change that made the overlap: a slide joins it. */
+    let causeGroup = ''
+
+    const stacks = () =>
+        workspace
             .getTopBlocks(false)
             .filter((block) => !block.isDisposed() && block !== Ghost && block.getSvgRoot()?.isConnected)
-        const rects = tops.map((block) => block.getBoundingRectangle())
-        const over = new Set()
-        const under = new Set()
-        if (isOn()) {
-            // (a few units of touching is not lying on: stacks side by side)
-            const GAP = 4
-            for (let i = 0; i < tops.length; i++) {
-                for (let j = i + 1; j < tops.length; j++) {
-                    const a = rects[i]
-                    const b = rects[j]
-                    const meet =
-                        a.left + GAP < b.right && b.left + GAP < a.right && a.top + GAP < b.bottom && b.top + GAP < a.bottom
-                    if (!meet) continue
-                    // the later one in the canvas is drawn on top
-                    const [low, high] =
-                        tops[i].getSvgRoot().compareDocumentPosition(tops[j].getSvgRoot()) &
-                        Node.DOCUMENT_POSITION_FOLLOWING
-                            ? [tops[i], tops[j]]
-                            : [tops[j], tops[i]]
-                    under.add(low)
-                    over.add(high)
+    // each stack as its blocks' own outlines, not one box round the stack:
+    // a wide block over narrow ones leaves room beside them, where another
+    // stack can lie without being on it
+    const outlinesOf = (top) =>
+        top
+            .getDescendants(false)
+            .filter((block) => !block.isShadow())
+            .flatMap(outlineOf)
+    /** One block's outline: a block with a mouth is its arms only (stackLayout.js). */
+    const outlineOf = (block) => {
+        const { left, right, top, bottom } = block.getBoundingRectangleWithoutChildren()
+        const mouths = block.isCollapsed()
+            ? []
+            : block.inputList
+                  .filter((input) => input.type === Blockly.inputs.inputTypes.STATEMENT && input.connection)
+                  .map((input) => {
+                      const inside = input.connection.targetBlock()
+                      if (inside) {
+                          const box = inside.getBoundingRectangle()
+                          return { left: box.left, top: box.top, bottom: box.bottom }
+                      }
+                      // (empty: a gap the height of a short block)
+                      return { left: input.connection.x - 8, top: input.connection.y, bottom: input.connection.y + 24 }
+                  })
+        return blockBoxes({ left, right, top, bottom }, mouths)
+    }
+    /** The part of the canvas on screen, right of the categories (workspace units). */
+    const viewBox = () => {
+        const view = workspace.getMetricsManager().getViewMetrics(true)
+        const column = Column?.getBoundingClientRect()
+        const canvas = Canvas.getBoundingClientRect()
+        const covered = column?.width ? Math.max(0, column.right - canvas.left) / workspace.scale : 0
+        return { left: view.left + covered, right: view.left + view.width, top: view.top, bottom: view.top + view.height }
+    }
+
+    /** A trail of arrows along a stack's way, from its middle, fading after it has gone. */
+    const trail = (top, way) => {
+        const length = Math.hypot(way.x, way.y)
+        if (length < 6) return
+        const box = top.getBoundingRectangle()
+        const x0 = (box.left + box.right) / 2
+        const y0 = (box.top + box.bottom) / 2
+        const angle = (Math.atan2(way.y, way.x) * 180) / Math.PI
+        // (the same size on screen at any zoom)
+        const size = 1 / workspace.scale
+        const Trail = Blockly.utils.dom.createSvgElement('g', { class: 'stack-slide-trail' }, workspace.getCanvas())
+        const count = Math.max(2, Math.min(9, Math.round((length * workspace.scale) / 34)))
+        for (let i = 0; i < count; i++) {
+            const t = (i + 0.5) / count
+            const Arrow = Blockly.utils.dom.createSvgElement(
+                'path',
+                {
+                    d: 'M -6 -8 L 4 0 L -6 8',
+                    transform: `translate(${x0 + way.x * t} ${y0 + way.y * t}) rotate(${angle}) scale(${size})`,
+                },
+                Trail,
+            )
+            Arrow.style.animationDelay = `${Math.round((SLIDE_MS * t) / 2)}ms`
+        }
+        setTimeout(() => Trail.remove(), SLIDE_MS + 1600)
+    }
+
+    /**
+     * Slides the stacks by their moves, then sets them there in the same
+     * undo step as what made them lie on each other: one Undo takes back
+     * both (and redo does both again).
+     */
+    const slide = (moves, group) => {
+        const list = [...moves].filter(([top]) => !top.isDisposed())
+        if (!list.length) return
+        sliding = true
+        const starts = list.map(([top]) => top.getRelativeToSurfaceXY())
+        const put = (fraction) =>
+            list.forEach(([top, way], i) => {
+                if (!top.isDisposed()) {
+                    top.moveTo(new Blockly.utils.Coordinate(starts[i].x + way.x * fraction, starts[i].y + way.y * fraction))
                 }
+            })
+        list.forEach(([top, way]) => trail(top, way))
+        const began = performance.now()
+        const step = (now) => {
+            const k = Math.min(1, (now - began) / SLIDE_MS)
+            if (k < 1) {
+                Blockly.Events.disable()
+                try {
+                    put(1 - (1 - k) ** 3)
+                } finally {
+                    Blockly.Events.enable()
+                }
+                requestAnimationFrame(step)
+                return
             }
+            // (back to the start quietly, then there for real: one undo)
+            Blockly.Events.disable()
+            try {
+                put(0)
+            } finally {
+                Blockly.Events.enable()
+            }
+            Blockly.Events.setGroup(group || true)
+            try {
+                put(1)
+            } finally {
+                Blockly.Events.setGroup(false)
+            }
+            sliding = false
         }
-        for (const block of tops) {
-            const root = block.getSvgRoot()
-            root.classList.toggle('proto-overlap', over.has(block) || under.has(block))
-            root.classList.toggle('proto-overlap-top', over.has(block))
-        }
+        requestAnimationFrame(step)
     }
+
+    const resolveOverlaps = () => {
+        overlapTimer = 0
+        const drop = dropped
+        dropped = null
+        const group = causeGroup
+        causeGroup = ''
+        if (!isOn() || sliding || workspace.isDragging?.()) return
+        const tops = stacks()
+        const layout = tops.map((top) => ({ id: top.id, boxes: outlinesOf(top) }))
+        const view = viewBox()
+        const moves = new Map()
+        // a stack just dropped: it moves, to its nearest clear place, or
+        // back along its way when that is far
+        const block = drop && workspace.getBlockById(drop.id)
+        if (block && !block.getParent() && block !== Ghost) {
+            const own = layout.find((s) => s.id === block.id)
+            const now = block.getRelativeToSurfaceXY()
+            const way = dropMove(
+                own.boxes,
+                layout.filter((s) => s !== own).flatMap((s) => s.boxes),
+                {
+                    path: drop.points.map((point) => ({ x: point.x - now.x, y: point.y - now.y })),
+                    far: FAR_PX / workspace.scale,
+                    view,
+                },
+            )
+            if (way.x || way.y) moves.set(block.id, way)
+            else moves.set(block.id, { x: 0, y: 0 })
+        }
+        const plan = planLayout(layout, { moves, view })
+        slide(new Map([...plan].map(([id, way]) => [workspace.getBlockById(id), way]).filter(([top]) => top)), group)
+    }
+
     const onOverlapChange = (event) => {
-        if (event.isUiEvent && event.type !== Blockly.Events.BLOCK_DRAG) return
-        if (workspace.isDragging?.()) return
+        if (event.type === Blockly.Events.BLOCK_DRAG) {
+            if (event.isStart) {
+                const block = workspace.getBlockById(event.blockId)
+                dragPath = block ? { id: event.blockId, points: [block.getRelativeToSurfaceXY()] } : null
+            } else {
+                dropped = dragPath
+                dragPath = null
+            }
+        } else if (event.isUiEvent) {
+            return
+        }
+        // (an undo or redo puts things back as they were: a slide then
+        // would wipe out what is left to redo)
+        if (event.recordUndo === false) return
+        if (sliding || workspace.isDragging?.()) return
+        if (event.group) causeGroup = event.group
         clearTimeout(overlapTimer)
-        overlapTimer = setTimeout(markOverlaps, 80)
+        overlapTimer = setTimeout(resolveOverlaps, 80)
     }
+    // the way the stack being dragged goes, move by move
+    const onDragMove = () => {
+        if (!dragPath || !workspace.isDragging?.()) return
+        const block = workspace.getBlockById(dragPath.id)
+        if (!block) return
+        const point = block.getRelativeToSurfaceXY()
+        const last = dragPath.points[dragPath.points.length - 1]
+        if (!last || Math.hypot(point.x - last.x, point.y - last.y) > 2) {
+            dragPath.points.push({ x: point.x, y: point.y })
+        }
+    }
+    document.addEventListener('pointermove', onDragMove, true)
     workspace.addChangeListener(onOverlapChange)
+
+    // A block that has been moved is not left selected: when a drag ends,
+    // the selection (and its outline) goes, and the canvas takes the
+    // focus. (Not in Select, whose picks are meant to stay picked.)
+    /** Nothing selected: the canvas itself takes the focus. */
+    const leaveUnselected = () => Blockly.getFocusManager().focusNode(workspace)
+
+    const deselectAfterDrag = (event) => {
+        if (event.type !== Blockly.Events.BLOCK_DRAG || event.isStart) return
+        if (SelectBar) return
+        requestAnimationFrame(() => {
+            if (workspace.isDragging?.() || SelectBar) return
+            // (the canvas itself: giving the focus to its tree would hand
+            // it back to the block last focused, selecting it again; and
+            // Blockly 12's setSelected(null) throws)
+            leaveUnselected()
+        })
+    }
+    workspace.addChangeListener(deselectAfterDrag)
 
     // ---- the buttons on the canvas: Add Block, top left; View, bottom right ----
 
@@ -2937,7 +3395,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 Body.append(el('p', 'block-grid__empty'))
                 Body.lastChild.textContent =
                     name === 'Clipboard'
-                        ? 'The clipboard is empty. Put a block on it from its ring: More, then Clipboard.'
+                        ? 'The clipboard is empty. Put a block on it from its ring: Copy, then Clipboard.'
                         : 'None of these blocks fit there.'
                 return
             }
@@ -2961,7 +3419,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                             return
                         }
                         close()
-                        addNote(workspace).select?.()
+                        editNote(addNote(workspace))
                     })
                     Tile.addEventListener('pointerdown', (event) => dragNoteOut(event, Tile))
                     Body.append(Tile)
@@ -2988,7 +3446,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                             if (!tab.items.length) {
                                 Body.append(el('p', 'block-grid__empty'))
                                 Body.lastChild.textContent =
-                                    'The clipboard is empty. Put a block on it from its ring: More, then Clipboard.'
+                                    'The clipboard is empty. Put a block on it from its ring: Copy, then Clipboard.'
                             }
                         }, 160)
                     })
@@ -3031,6 +3489,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         const onMove = (move) => {
             if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < 6) return
             stop()
+            if (scrollsList(down, move, Source)) return
             close()
             Source.draggedOut = true
             const note = addNote(workspace)
@@ -3225,7 +3684,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     Column.addEventListener('pointercancel', onSwipeUp)
     const ViewButton = canvasButton(
         'canvas-view-button',
-        lucide('eye', 24),
+        lucide('view', 26),
         'View',
         () => ring(viewItems(), { icon: 'x', label: 'Close', act: close }),
         'above',
@@ -3311,9 +3770,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     // and the block panel opens. Moving (a drag of the canvas) or letting
     // go first stops it. Over or under a block, in a mouth or a socket, a
     // click does that already, so a hold there does nothing more.
-    const HOLD_MS = 550
+    const HOLD_MS = 385
     /** How long a press is held before the ring shows at all. */
-    const HOLD_WAIT_MS = 500
+    const HOLD_WAIT_MS = 350
     let hold = null
     const dropHold = () => {
         if (!hold) return
@@ -3374,7 +3833,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
     // small block can be all dropdown, where a tap opens the dropdown),
     // opens the block's ring. Blockly's own handling of the press is
     // called off, so letting go opens nothing more; moving first drags.
-    const BLOCK_HOLD_MS = 450
+    const BLOCK_HOLD_MS = 315
     let blockHold = null
     const dropBlockHold = () => {
         if (!blockHold) return
@@ -3447,8 +3906,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerdown', onWarningDown, true)
         document.removeEventListener('pointerdown', notePress, true)
         workspace.removeChangeListener(onOverlapChange)
+        workspace.removeChangeListener(deselectAfterDrag)
         clearTimeout(overlapTimer)
-        workspace.getTopBlocks(false).forEach((block) => block.getSvgRoot()?.classList.remove('proto-overlap', 'proto-overlap-top'))
+        document.removeEventListener('pointermove', onDragMove, true)
         document.removeEventListener('pointerup', onFieldUp, true)
         dropFieldAdd()
         setNumberPadKey(null)

@@ -204,6 +204,8 @@ export const createEmbedEditor = async (
                   getProjectFiles: (projectName) =>
                       editor.getProjectFiles(projectName),
                   getBlockers: () => editor.getSendBlockers?.() ?? [],
+                  getIssues: () => editor.getSendIssues?.() ?? [],
+                  openIssues: () => editor.openIssues?.(),
               })
             : null,
         button(

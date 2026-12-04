@@ -48,7 +48,11 @@ function buildBlockElementNumberLookup() {
             nextElementNumber++
         }
 
-        nextElementNumber += section.examples?.length ?? 0
+        // an example by its name too (a device kind's help opens one)
+        for (const example of section.examples ?? []) {
+            if (example.name && !(example.name in lookup)) lookup[example.name] = nextElementNumber
+            nextElementNumber++
+        }
     }
 
     return lookup
@@ -192,7 +196,10 @@ function buildExampleItem(example, settings, elementNumber) {
     // that set them up. Copy takes the blocks; the devices are set up in
     // the Devices pop-up.
     item.append(
-        tag('p', example.preamble),
+        // (a blank line in it starts a new paragraph)
+        ...String(example.preamble ?? '')
+            .split('\n\n')
+            .map((paragraph) => tag('p', paragraph)),
         createCheatSheetPreview(example.workspace, settings),
         ...(settings.showCopy ? [buildCopyButton(example.workspace)] : []),
     )

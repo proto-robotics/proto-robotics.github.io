@@ -17,6 +17,7 @@ import buildLineMode from './buildLineMode'
 import { buildSiteNav, watchHeaderHeight } from './buildSiteChrome'
 import { EditorMode, historyChangeEvent } from '../classes/editorMode'
 import createCheatSheetDrawer from '../helpers/cheatSheetDrawerHelper'
+import { keepDrawerTabsApart } from '../helpers/drawerTabsHelper'
 import { watchPhoneLayout } from '../helpers/phoneLayoutHelper'
 import { ensureProjectName } from '../helpers/popUpHelper'
 import { toggleMinimapEvent } from '../mods/radialMenu'
@@ -162,6 +163,8 @@ export default (
 
     const BrainButton = buildBrainButton({
         getBlockers: () => currentMode?.getSendBlockers?.() ?? [],
+        getIssues: () => currentMode?.getSendIssues?.() ?? [],
+        openIssues: () => currentMode?.openIssues?.(),
         getProjectName: () => ProjectNameInput.value,
         getProjectFiles: (projectName) =>
             currentMode.getProjectFiles(projectName),
@@ -256,6 +259,8 @@ export default (
 
     // the editor fills the window; the page itself never scrolls
     document.body.classList.add('editor')
+    // the Cheatsheet, Code and Issues tabs never lie on each other
+    keepDrawerTabsApart()
 
     return [Header, EditorContainer, CheatSheetDrawer]
 }

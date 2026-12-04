@@ -183,8 +183,73 @@ const capCountsRealBlocksOnly = () => {
     }
 }
 
+/**
+ * Blockly 12 moves the view whenever something on the canvas takes the
+ * focus, which suits the keyboard but not a tap:
+ *   - a block, field, connection or note that takes the focus is scrolled
+ *     into view, a block with everything under it. That happens on the
+ *     press on a block (before Blockly counts it as a drag), when a block
+ *     is placed from the panel, and when a dropdown or the Devices pop-up
+ *     closes and the focus goes back. Zoomed in on a stack bigger than the
+ *     screen, the view jumped to its top.
+ *   - the canvas taking the focus with nothing on it focused yet focuses
+ *     (and selects) the first block in the program.
+ * Now the view moves for the focus only after a key press, and the canvas
+ * takes the focus itself.
+ */
+const noScrollOnFocus = () => {
+    let byKey = false
+    document.addEventListener('keydown', () => (byKey = true), true)
+    for (const type of ['pointerdown', 'wheel']) {
+        document.addEventListener(type, () => (byKey = false), true)
+    }
+    const WorkspaceSvg = Blockly.WorkspaceSvg.prototype
+    const restore = WorkspaceSvg.getRestoredFocusableNode
+    WorkspaceSvg.getRestoredFocusableNode = function (previous) {
+        if (!previous && !this.isFlyout && !byKey) return null
+        return restore.call(this, previous)
+    }
+    const scrollIntoView = WorkspaceSvg.scrollBoundsIntoView
+    WorkspaceSvg.scrollBoundsIntoView = function (bounds, padding) {
+        if (byKey) scrollIntoView.call(this, bounds, padding)
+    }
+}
+
+/**
+ * A block's warning sign (the linter's, blockLinter.js) as a round button:
+ * bigger than Blockly's small triangle, with a white ring and a shadow
+ * under it, and its colour (red for an error, yellow for a warning) fading
+ * slowly in and out (styles.css). It is pressed to open Issues there
+ * (radialMenu.js).
+ */
+const SIGN_SIZE = 34
+/** How much bigger its triangle is than Blockly's. */
+const SIGN_SCALE = 1.4
+const signButtons = () => {
+    const WarningIcon = Blockly.icons.WarningIcon.prototype
+    const initView = WarningIcon.initView
+    WarningIcon.initView = function (pointerdownListener) {
+        if (this.svgRoot) return
+        initView.call(this, pointerdownListener)
+        const root = this.svgRoot
+        const svg = Blockly.utils.dom.createSvgElement
+        const middle = SIGN_SIZE / 2
+        // Blockly's triangle and mark, made bigger, go on the button
+        const sign = [...root.children]
+        // (a ring that grows out from it and fades, on an error only)
+        svg('circle', { class: 'protoSignHalo', cx: middle, cy: middle, r: middle - 1 }, root)
+        svg('circle', { class: 'protoSignShadow', cx: middle, cy: middle + 2, r: middle - 1 }, root)
+        svg('circle', { class: 'protoSignBack', cx: middle, cy: middle, r: middle - 1 }, root)
+        const Sign = svg('g', { class: 'protoSign', transform: `translate(${middle - 8 * SIGN_SCALE} ${middle - 7.6 * SIGN_SCALE}) scale(${SIGN_SCALE})` }, root)
+        Sign.append(...sign)
+    }
+    WarningIcon.getSize = () => new Blockly.utils.Size(SIGN_SIZE, SIGN_SIZE)
+}
+
 /** Registers every Blockly modification. Call once, before any inject. */
 export function injectMods() {
+    noScrollOnFocus()
+    signButtons()
     Blockly.blockRendering.register('proto_renderer', ProtoRenderer)
     quietTextFieldKeyboards()
     capCountsRealBlocksOnly()

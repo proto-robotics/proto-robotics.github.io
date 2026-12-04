@@ -1,6 +1,7 @@
 /*
- * One device's card: its name, then what it is, then a remove button and a
- * help button. The middle comes from its kind (its library's `card`): a
+ * One device's card: its name, then what it is, with a remove button (an X)
+ * at the end of it. Help is the Devices pop-up's, a button per kind of
+ * device (devicesDialog.js); a card on a host's page can still have one. The middle comes from its kind (its library's `card`): a
  * drive motor's "is a drive motor on port [0] in direction [clockwise]", a
  * drivetrain's motors a line each. The Devices pop-up (devicesDialog.js)
  * draws one per device; the library build (src/lib.js, mountDeviceCard)
@@ -74,9 +75,11 @@ export const deviceCard = (
 
     return div(
         { class: 'toolbox-device', role: 'listitem' },
+        div({ class: 'toolbox-device-head' }, NameInput),
         div(
-            { class: 'toolbox-device-head' },
-            NameInput,
+            { class: 'toolbox-device-fields' },
+            ...fields,
+            // remove, at the end of what it is (bottom right)
             onRemove &&
                 button(
                     '×',
@@ -88,10 +91,6 @@ export const deviceCard = (
                     },
                     on('click', onRemove),
                 ),
-        ),
-        div(
-            { class: 'toolbox-device-fields' },
-            ...fields,
             onHelp &&
                 button(
                     {

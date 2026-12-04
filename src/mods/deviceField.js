@@ -219,7 +219,10 @@ export const renameDeviceInBlocks = (workspace, from, to) => {
     if (!from || from === to) {
         return
     }
-    Blockly.Events.setGroup(true)
+    // one undo step, or a part of the one already under way (the Devices
+    // pop-up's rename, with the device's own change)
+    const outer = Blockly.Events.getGroup()
+    if (!outer) Blockly.Events.setGroup(true)
     try {
         for (const block of workspace.getAllBlocks(false)) {
             for (const input of block.inputList) {
@@ -234,6 +237,6 @@ export const renameDeviceInBlocks = (workspace, from, to) => {
             }
         }
     } finally {
-        Blockly.Events.setGroup(false)
+        if (!outer) Blockly.Events.setGroup(false)
     }
 }

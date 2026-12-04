@@ -39,8 +39,9 @@ import {
     setDiagnostics,
 } from '@codemirror/lint'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
-import { EditorState } from '@codemirror/state'
+import { EditorState, StateEffect, StateField } from '@codemirror/state'
 import {
+    Decoration,
     crosshairCursor,
     drawSelection,
     dropCursor,
@@ -728,5 +729,50 @@ export function getCodeMirrorText(view) {
 export function setCodeMirrorText(view, text) {
     view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: text },
+    })
+}
+
+// ---- lines marked in a view (a block's code, from its ring) -------------
+
+const markLines = StateEffect.define()
+const markedLines = StateField.define({
+    create: () => Decoration.none,
+    update(marks, transaction) {
+        // (a new program clears them: its text is all replaced)
+        marks = marks.map(transaction.changes)
+        for (const effect of transaction.effects) {
+            if (effect.is(markLines)) {
+                const { from, to } = effect.value
+                const lines = []
+                for (let n = from; n <= to; n++) {
+                    lines.push(Decoration.line({ class: 'cm-marked-line' }).range(transaction.state.doc.line(n).from))
+                }
+                marks = Decoration.set(lines)
+            }
+        }
+        return marks
+    },
+    provide: (field) => EditorView.decorations.from(field),
+})
+const marking = new WeakSet()
+
+/**
+ * Marks some lines of a view and scrolls them to its middle.
+ * @param {EditorView} view
+ * @param {number} from The first line (1 is the first).
+ * @param {number} to The last line.
+ */
+export function markCodeLines(view, from, to) {
+    const count = view.state.doc.lines
+    const first = Math.min(Math.max(1, from), count)
+    const last = Math.min(Math.max(first, to), count)
+    const effects = [markLines.of({ from: first, to: last })]
+    if (!marking.has(view)) {
+        marking.add(view)
+        effects.unshift(StateEffect.appendConfig.of(markedLines))
+    }
+    view.dispatch({ effects })
+    view.dispatch({
+        effects: EditorView.scrollIntoView(view.state.doc.line(first).from, { y: 'center' }),
     })
 }

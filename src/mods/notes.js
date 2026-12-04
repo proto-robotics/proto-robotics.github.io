@@ -386,14 +386,27 @@ export const addNoteBy = (workspace, block, near) => {
         }
     }
     note.moveTo(new Coordinate(place.x, place.y))
-
-    const rect = noteRect(note)
-    const middle = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
-    const snap = nearestSnap(rect, nearestOnEdge(by, middle))
-    linksOf(workspace).set(note.id, { block: block.id, side: snap.side, t: snap.t })
-    refreshers.get(workspace)?.()
+    linkNote(workspace, note, block)
     return note
 }
+
+/**
+ * Links a note to a block, from the snap point on its edge nearest the
+ * block (in place of any link it had).
+ */
+export const linkNote = (workspace, note, block) => {
+    const rect = noteRect(note)
+    const middle = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+    const snap = nearestSnap(rect, nearestOnEdge(blockRect(block), middle))
+    linksOf(workspace).set(note.id, { block: block.id, side: snap.side, t: snap.t })
+    refreshers.get(workspace)?.()
+}
+
+/**
+ * Whether notes are linked from their ring (the simplified menu,
+ * radialMenu.js) instead of by dragging their bar or edge handle.
+ */
+const ringLinks = () => document.body.classList.contains('simplified')
 
 /** Whether a note points at a block. */
 export const noteLinked = (workspace, note) => linksOf(workspace).has(note.id)
@@ -638,6 +651,12 @@ export const startNotes = (workspace, onChange) => {
         if (linking) {
             return
         }
+        // (the simplified menu links a note from its ring, radialMenu.js)
+        if (ringLinks()) {
+            hover = null
+            handle.style.display = 'none'
+            return
+        }
         // a note (or anything) being dragged, or a press held: no handle
         // left behind (Blockly does not count every note drag as a drag)
         if (workspace.isDragging() || event.buttons) {
@@ -760,7 +779,8 @@ export const startNotes = (workspace, onChange) => {
     const TOP_BAR = 24
     const bars = new Map()
     const grabBar = (event, note) => {
-        if (event.button !== 0) return
+        // (a press on it moves the note, and a tap opens its ring)
+        if (event.button !== 0 || ringLinks()) return
         // (not the note's own drag, nor its ring)
         event.stopPropagation()
         event.preventDefault()
@@ -813,7 +833,7 @@ export const startNotes = (workspace, onChange) => {
                 // the bar, the link handle on it (as the one that is dragged),
                 // with a link in it, and grip dots over and under it
                 bar = svg('g', { class: 'protoNoteBar' }, root)
-                svg('title', {}, bar).textContent = 'Drag to a block to link this note'
+                svg('title', {}, bar)
                 svg('rect', { class: 'protoNoteBar__back', x: 0 }, bar)
                 for (let i = 0; i < 6; i++) svg('circle', { class: 'protoNoteBar__grip' }, bar)
                 svg('circle', { class: 'protoNoteBar__dot' }, bar)
@@ -826,6 +846,9 @@ export const startNotes = (workspace, onChange) => {
                 root.querySelector('textarea')?.addEventListener('input', () => fitNote(note))
                 requestAnimationFrame(() => fitNote(note))
             }
+            bar.querySelector('title').textContent = ringLinks()
+                ? 'Tap the note to link it to a block'
+                : 'Drag to a block to link this note'
             // just over the note's text box (under its resize corner)
             const text = root.querySelector(':scope > .blocklyCommentForeignObject')
             if (text && bar.previousSibling !== text) text.after(bar)

@@ -29,7 +29,7 @@
  * cheatsheet, Devices) from its block set.
  */
 
-import { FieldImage, FieldNumber } from 'blockly'
+import { Blocks, FieldImage, FieldNumber } from 'blockly'
 import { Order, pythonGenerator } from 'blockly/python'
 import { processJengaTower } from '@protorobotics/jenga'
 
@@ -40,6 +40,35 @@ import { filterToolbox } from '../helpers/editorParamsHelper'
 import { deviceKinds, deviceRenames } from '../helpers/devicesHelper'
 import { numberShadows, field, numberOut, block } from './kit'
 import { closeNumberPad, openNumberPad, usesNumberPad } from '../mods/numberPad'
+import { showToast } from '../helpers/toastHelper'
+
+/**
+ * A slot's number with a range (kit.js num): one typed past it is held to
+ * it, as Blockly does, and a message says so, so 600 power is not quietly
+ * 100. (Only while it is typed: a saved program's numbers load quietly.)
+ */
+class RangedNumber extends FieldNumber {
+    constructor(value, min, max, what) {
+        super(value, min, max)
+        this.what = what
+    }
+
+    doClassValidation_(newValue) {
+        const n = Number(newValue)
+        const min = this.getMin()
+        const max = this.getMax()
+        if (this.what && this.isBeingEdited_ && Number.isFinite(n) && (n > max || n < min)) {
+            const held = n > max ? max : min
+            showToast(
+                'info',
+                `${this.what} goes from ${min} to ${max}`,
+                `${n} is ${n > max ? 'more' : 'less'} than that, so it is ${held}.`,
+                { key: 'number-range' },
+            )
+        }
+        return super.doClassValidation_(newValue)
+    }
+}
 
 /**
  * @typedef {object} DeviceKind
@@ -103,6 +132,8 @@ export const migrations = []
 export const stepBlockTypes = new Set()
 /** Block types that run what is inside them again and again. */
 export const loopBlockTypes = new Set()
+/** Block types nothing goes under (Forever: what is under it never runs). */
+export const lastBlockTypes = new Set()
 /** Each block type's number slots: slot name to the slot's hidden number block type. */
 export const numberSlots = {}
 /** The hidden number block types. */
@@ -147,6 +178,7 @@ const register = (library) => {
             blockEntries[entry.name] = { entry, category }
             if (entry.step) stepBlockTypes.add(entry.name)
             if (entry.loop) loopBlockTypes.add(entry.name)
+            if (entry.last) lastBlockTypes.add(entry.name)
             numberSlots[entry.name] = Object.fromEntries(
                 entry.blocklyTemplate
                     .filter((part) => part.blocklyInput?.type === 'Number')
@@ -205,12 +237,12 @@ const numbersCategory = () => ({
     name: 'Numbers',
     color: '#9a9a9a',
     hidden: true,
-    entries: [...numberShadows].map(([type, value]) => {
+    entries: [...numberShadows].map(([type, { value, min, max, what }]) => {
         numberShadowTypes.add(type)
         return block(
             type,
             'A number.',
-            [field('operation', () => new FieldNumber(value))],
+            [field('operation', () => new RangedNumber(value, min, max, what))],
             (b) => [`${b.getFieldValue('operation')}`, Order.ATOMIC],
             numberOut,
         )
@@ -322,6 +354,18 @@ export const splice = (libraries) => {
         })),
         pythonGenerator,
     )
+    // a block nothing goes under has no connection at its bottom (jenga
+    // gives every block one)
+    for (const type of lastBlockTypes) {
+        const definition = Blocks[type]
+        if (!definition || definition.init.lastBlock) continue
+        const init = definition.init
+        definition.init = function () {
+            init.call(this)
+            this.setNextStatement(false)
+        }
+        definition.init.lastBlock = true
+    }
     const cheatsheet = categories
         .filter((category) => !category.hidden)
         .map((category) => ({

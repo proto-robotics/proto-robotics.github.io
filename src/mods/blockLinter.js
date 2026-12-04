@@ -18,7 +18,7 @@
 
 import { FieldLabel, inputs } from 'blockly'
 
-import { blockSet, lintRules, numberShadowTypes, stepBlockTypes } from '../libraries/engine'
+import { blockSet, lastBlockTypes, lintRules, loopBlockTypes, numberShadowTypes, stepBlockTypes } from '../libraries/engine'
 import { getVocab } from '../data/vocab'
 import { UNKNOWN_BLOCK, UNKNOWN_VALUE, unknownMessage } from '../libraries/unknownBlocks'
 import { deviceKinds, getDevices } from '../helpers/devicesHelper'
@@ -361,17 +361,48 @@ const blockRules = [
             : []
     },
 
-    // a block under a Forever never runs
-    (block) =>
-        block.getPreviousBlock()?.type === 'forever' &&
-        block.getPreviousBlock().getNextBlock() === block
+    // a Forever inside another loop: that loop never goes round again
+    (block) => {
+        if (block.type !== 'forever') return []
+        let outer = block.getSurroundParent()
+        while (outer && !loopBlockTypes.has(outer.type)) outer = outer.getSurroundParent()
+        return outer
             ? [
                   warning(
-                      'This block never runs: the Forever above it never ends. Move it above the Forever, or inside it.',
+                      `Forever never ends, so the ${blockName(outer)} around it never goes round a second time. Take the Forever out of it, or use a Repeat instead of the Forever.`,
+                  ),
+              ]
+            : []
+    },
+
+    // a stack below one that ends in a Forever never runs (stacks run from
+    // the top of the canvas down, as the Python is written)
+    (block, context) =>
+        context.afterForever?.has(block)
+            ? [
+                  warning(
+                      'This stack never runs: stacks run from the top of the canvas down, and the Forever in a stack above it never ends. Put these blocks inside the Forever, or move this stack above it.',
                   ),
               ]
             : [],
 ]
+
+/**
+ * The stacks that never run: every one after the first that ends in a
+ * Forever, in the order the program runs them (the Python's order).
+ * @returns {Set<object>} Their top blocks.
+ */
+const stacksAfterForever = (workspace) => {
+    // (a loose number or condition block is not a stack that runs)
+    const tops = workspace.getTopBlocks(true).filter((top) => !top.outputConnection)
+    const endsForever = (top) => {
+        let last = top
+        while (last.getNextBlock()) last = last.getNextBlock()
+        return lastBlockTypes.has(last.type)
+    }
+    const first = tops.findIndex(endsForever)
+    return new Set(first >= 0 ? tops.slice(first + 1) : [])
+}
 
 /**
  * A rule for the devices.
@@ -513,7 +544,7 @@ export const lintBlocks = (workspace) => {
         .flatMap((top) => top.getDescendants(true))
         // a shadow (a default value in a slot) is part of the block it is in
         .filter((block) => !block.isShadow())
-    const context = { devices }
+    const context = { devices, afterForever: stacksAfterForever(workspace) }
     for (const block of blocks) {
         const problems = blockRules.flatMap((rule) => rule(block, context))
         // only a rendered block can show a warning icon
@@ -523,6 +554,11 @@ export const lintBlocks = (workspace) => {
                 : null,
             LINT_ID,
         )
+        // its sign's colour: red for an error, yellow for a warning (styles.css)
+        const root = block.getSvgRoot?.()
+        const hasError = problems.some((problem) => problem.severity === 'error')
+        root?.classList.toggle('protoHasError', hasError)
+        root?.classList.toggle('protoHasWarning', problems.length > 0 && !hasError)
         found.push(
             ...problems.map((problem) => ({
                 ...problem,

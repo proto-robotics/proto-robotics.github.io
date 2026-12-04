@@ -12,6 +12,7 @@ import {
     setCodeMirrorText,
 } from '../helpers/codeMirrorHelper'
 import { createIssuesDrawer } from '../helpers/issuesDrawerHelper'
+import { openDrawer } from '../helpers/drawerHelper'
 import { checkWithPyrefly } from '../helpers/pyreflyHelper'
 import { getRoot } from '../helpers/rootHelper'
 import { startLineSimplified } from '../mods/lineSimplified'
@@ -147,6 +148,9 @@ export default ({ persist = true, onChange = null } = {}) => {
             blockId: `line-${diagnostic.line ?? 1}`,
         }))
 
+    /** What the last check found (the Issues list), for Send to Brain. */
+    let lastIssues = []
+
     let verifyTimeout = null
     let verifyRunId = 0
     let lastVerifiedCode = null
@@ -184,6 +188,7 @@ export default ({ persist = true, onChange = null } = {}) => {
             if (!found.length && result?.error) {
                 found.push({ severity: 'error', message: result.error })
             }
+            lastIssues = found
             issues.show(found)
         } catch (error) {
             if (runId !== verifyRunId) {
@@ -234,7 +239,7 @@ export default ({ persist = true, onChange = null } = {}) => {
     // the simplified menu's tools for it (on only with the menu on)
     startLineSimplified(view, LineEditor, { revealIssues: (key) => issues.reveal(key) })
 
-    return new EditorMode({
+    const mode = new EditorMode({
         name: 'line',
         EditorElement: LineEditor,
         saveCode,
@@ -258,4 +263,8 @@ export default ({ persist = true, onChange = null } = {}) => {
             scheduleVerify(0)
         },
     })
+    // Send to Brain stops on an error and asks about a warning
+    mode.getSendIssues = () => lastIssues
+    mode.openIssues = () => openDrawer(issues.drawer)
+    return mode
 }

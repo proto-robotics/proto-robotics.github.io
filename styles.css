@@ -1165,6 +1165,41 @@
         text-decoration: underline;
     }
 
+    /* its words, then a round arrow button at the end: go to it */
+    button.verify-issue-link {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .verify-issue__text {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .verify-issue__go {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid currentColor;
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.2);
+        transition: translate 80ms ease, box-shadow 80ms ease;
+    }
+
+    .verify-issue__go svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    button.verify-issue-link:active .verify-issue__go {
+        translate: 0 2px;
+        box-shadow: none;
+    }
+
     /* The code drawer, with the generated Python. It sits in the editor's
        layout and opens by growing from zero width, so the canvas shrinks to
        make room (buildBlockMode.js resizes Blockly as it does) and the bar
@@ -1186,6 +1221,24 @@
     code-drawer.drawer.open {
         right: auto;
         width: var(--drawer-width);
+    }
+
+    /* a block shown from an issue (buildBlockMode.js showBlock): a gold
+       glow that comes and goes twice, then is gone */
+    .proto-found {
+        animation: found-glow 800ms ease-in-out 2;
+    }
+
+    @keyframes found-glow {
+        50% {
+            filter: drop-shadow(0 0 4px #f59f00) drop-shadow(0 0 10px rgba(245, 159, 0, 0.8));
+        }
+    }
+
+    /* a block's lines, from View > Code on its ring (codeMirrorHelper.js) */
+    #code-preview .cm-marked-line {
+        background: rgba(250, 176, 5, 0.28);
+        box-shadow: inset 4px 0 0 #f59f00;
     }
 
     #code-drawer-tab {
@@ -1375,8 +1428,10 @@
         flex-direction: column;
         gap: 2px;
         width: calc(var(--toolbox-width, 66px) - 12px);
-        min-width: 54px;
-        padding: 7px 4px 8px;
+        /* (never narrower than its words: with the simplified menu there
+           is no toolbox to take its width from) */
+        min-width: max-content;
+        padding: 7px 8px 8px;
         border: 1px solid var(--line-strong);
         border-radius: 12px;
         background: #fff;
@@ -1631,6 +1686,231 @@
         stroke-width: 3px !important;
     }
 
+    /* in the simplified menu a note's words take no press until Edit
+       Text on its ring (radialMenu.js): a press there moves the note, a
+       tap opens the ring */
+    body.simplified .blocklyComment:not(.protoNoteEditing) textarea {
+        pointer-events: none;
+        user-select: none;
+    }
+
+    /* a block's warning sign, as a round button (mods.js signButtons): a
+       white ring and a shadow under it, a white triangle with a dark mark,
+       and its colour fading slowly between two (one fade every 2.4 s:
+       far slower than the 3 a second that can bring on a seizure, and
+       smooth, never a flash); still where motion is to be kept down */
+    .blocklyWarningIcon {
+        cursor: pointer;
+    }
+
+    .blocklyWarningIcon .protoSignShadow {
+        fill: rgba(0, 0, 0, 0.3);
+    }
+
+    .blocklyWarningIcon .protoSignBack {
+        fill: #f59f00;
+        stroke: #fff;
+        stroke-width: 2.5px;
+    }
+
+    .blocklyWarningIcon .protoSign .blocklyIconShape {
+        fill: #fff !important;
+        stroke: none !important;
+    }
+
+    .blocklyWarningIcon .protoSign .blocklyIconSymbol {
+        fill: #21242c !important;
+    }
+
+    .protoHasError > .blocklyWarningIcon .protoSignBack {
+        animation: sign-error 2.4s ease-in-out infinite alternate;
+    }
+
+    .protoHasWarning > .blocklyWarningIcon .protoSignBack {
+        animation: sign-warning 2.4s ease-in-out infinite alternate;
+    }
+
+    @keyframes sign-error {
+        from {
+            fill: #e03131;
+        }
+        to {
+            fill: #fab005;
+        }
+    }
+
+    @keyframes sign-warning {
+        from {
+            fill: #f59f00;
+        }
+        to {
+            fill: #ffe066;
+        }
+    }
+
+    /* an error's sign also sends out a ring, slowly, so it is seen first */
+    .blocklyWarningIcon .protoSignHalo {
+        display: none;
+    }
+
+    .protoHasError > .blocklyWarningIcon .protoSignHalo {
+        display: block;
+        fill: none;
+        stroke: #e03131;
+        stroke-width: 3px;
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: sign-halo 2.4s ease-out infinite;
+    }
+
+    @keyframes sign-halo {
+        from {
+            transform: scale(1);
+            opacity: 0.8;
+        }
+        to {
+            transform: scale(1.9);
+            opacity: 0;
+        }
+    }
+
+    /* the same sign on the Issues tab and Send to Brain (issueSignHelper.js) */
+    .issue-sign {
+        display: inline-block;
+        flex: none;
+        width: 26px;
+        height: 26px;
+        line-height: 0;
+        filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3));
+    }
+
+    .issue-sign[hidden] {
+        display: none;
+    }
+
+    .issue-sign svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+    }
+
+    .issue-sign__back {
+        stroke: #fff;
+        stroke-width: 2.5px;
+    }
+
+    .issue-sign__shape {
+        fill: #fff;
+    }
+
+    .issue-sign__mark {
+        fill: #21242c;
+    }
+
+    .issue-sign[data-severity='error'] .issue-sign__back {
+        animation: sign-error 2.4s ease-in-out infinite alternate;
+    }
+
+    .issue-sign[data-severity='warning'] .issue-sign__back {
+        animation: sign-warning 2.4s ease-in-out infinite alternate;
+    }
+
+    /* on the tab, upright, over its name: the tab lines them up down its
+       length (its writing runs top to bottom, so a row is a column here)
+       and grows to hold both */
+    #issues-drawer-tab {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 0 18px;
+    }
+
+    #issues-drawer-tab .issue-sign {
+        display: block;
+        writing-mode: horizontal-tb;
+        margin: 0;
+        width: 28px;
+        height: 28px;
+    }
+
+    #issues-drawer-tab .issue-sign[hidden] {
+        display: none;
+    }
+
+    /* the tab fades with it while it is shut (open, it is the brand red) */
+    issues-drawer[data-status='error']:not(.open) #issues-drawer-tab {
+        animation: tab-error 2.4s ease-in-out infinite alternate;
+        color: #fff;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    issues-drawer[data-status='warning']:not(.open) #issues-drawer-tab {
+        animation: tab-warning 2.4s ease-in-out infinite alternate;
+    }
+
+    @keyframes tab-error {
+        from {
+            background: #e03131;
+        }
+        to {
+            background: #f08c00;
+        }
+    }
+
+    @keyframes tab-warning {
+        from {
+            background: #fab005;
+        }
+        to {
+            background: #ffe066;
+        }
+    }
+
+    /* Send to Brain: the sign before its name */
+    #brain-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    #brain-button[hidden] {
+        display: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .protoHasError > .blocklyWarningIcon .protoSignHalo,
+        .issue-sign .issue-sign__back,
+        issues-drawer:not(.open) #issues-drawer-tab {
+            animation: none !important;
+        }
+
+        .issue-sign[data-severity='error'] .issue-sign__back {
+            fill: #e03131;
+        }
+
+        .issue-sign[data-severity='warning'] .issue-sign__back {
+            fill: #f59f00;
+        }
+
+        .protoHasError > .blocklyWarningIcon .protoSignBack {
+            animation: none;
+            fill: #e03131;
+        }
+
+        .protoHasWarning > .blocklyWarningIcon .protoSignBack {
+            animation: none;
+            fill: #f59f00;
+        }
+    }
+
+    /* a note waiting for the tap on the block it is to be linked to */
+    .protoNoteLinking .blocklyCommentHighlight {
+        stroke: #6395cf;
+        stroke-width: 4px;
+        stroke-dasharray: 8 5;
+    }
+
     /* wide enough for a few cards side by side */
     dialog.popup-dialog.devices-dialog {
         max-width: min(900px, calc(100vw - 32px));
@@ -1679,6 +1959,33 @@
         text-transform: capitalize;
     }
 
+    /* Help, under a kind's name: what it is and how to set one up, in the
+       cheatsheet */
+    button.devices-row-help {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 34px;
+        margin-top: 4px;
+        padding: 4px 12px 4px 6px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    button.devices-row-help::before {
+        content: none;
+    }
+
+    button.devices-row-help img {
+        width: 22px;
+        height: 22px;
+        padding: 3px;
+        box-sizing: border-box;
+        border-radius: 50%;
+        background: var(--red);
+    }
+
     /* the cards fill left to right, then wrap into a grid */
     .devices-row-box {
         display: grid;
@@ -1718,6 +2025,58 @@
     .devices-add-plus {
         font-size: 26px;
         line-height: 1;
+    }
+
+    /* the pop-up's title, then Undo and Redo of its changes and a word
+       that they save as they are made */
+    .devices-dialog-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 16px;
+        margin: 0 0 10px;
+        padding-right: 40px;
+    }
+
+    .devices-dialog-head .devices-dialog-title {
+        margin: 0;
+    }
+
+    .devices-history {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    button.devices-history-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        padding: 4px 14px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    button.devices-history-button::before {
+        content: none;
+    }
+
+    button.devices-history-button:disabled {
+        opacity: 0.4;
+    }
+
+    .devices-history-symbol {
+        font-size: 18px;
+        line-height: 1;
+    }
+
+    .devices-saved {
+        color: var(--text-muted);
+        font-size: 13px;
+        font-weight: 600;
     }
 
     .devices-dialog-title {
@@ -1831,11 +2190,80 @@
 
     /* Try Sending Again first, the main choice; choosing the drive after,
        as a white pill */
+    /* Send to Brain's list of the program's errors or warnings */
+    .send-issues {
+        margin: 8px 0;
+        padding-left: 20px;
+        max-width: 520px;
+    }
+
+    .send-issues li {
+        margin: 6px 0;
+    }
+
+    /* a pop-up's title with the warning sign before it */
+    .send-issues-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .send-issues-title .issue-sign {
+        width: 34px;
+        height: 34px;
+    }
+
+    /* an issue that goes to its block: a whole-row button, plainly one */
+    button.send-issue {
+        display: block;
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 40px 10px 12px;
+        border: 2px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        position: relative;
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.15);
+    }
+
+    button.send-issue::after {
+        content: '›';
+        position: absolute;
+        right: 14px;
+        top: 50%;
+        translate: 0 -52%;
+        font-size: 26px;
+        font-weight: 700;
+        color: var(--red);
+    }
+
+    button.send-issue:active {
+        translate: 0 1px;
+        box-shadow: none;
+    }
+
+    .send-issues:has(button.send-issue) {
+        list-style: none;
+        padding-left: 0;
+    }
+
     .brain-missing-buttons {
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
         margin-top: 12px;
+    }
+
+    /* Delete All's own button, in its are-you-sure pop-up: delete red */
+    button.delete-all-confirm {
+        background: #e03131;
+        border-color: #b02525;
+        color: #fff;
     }
 
     button.brain-missing-choose {
@@ -1891,11 +2319,27 @@
         font-weight: 600;
     }
 
+    /* remove: a round X at the end of the card's line, bottom right (where
+       its help button was; help is now the kind's, under its name) */
     .toolbox-device-remove {
         flex: none;
-        padding: 0 9px;
-        font-size: 15px;
-        line-height: 1.5;
+        align-self: center;
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        min-height: 0;
+        margin-left: auto;
+        padding: 0 0 2px;
+        border-radius: 50%;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1;
+    }
+
+    .toolbox-device-remove::before {
+        content: none;
     }
 
     .toolbox-device-fields {
@@ -3490,6 +3934,14 @@
         display: flex;
     }
 
+    /* a block dragged over it is deleted when let go (toolbox.js): a red
+       outline and a pale red inside say so */
+    .canvas-categories.is-deleting {
+        background: #fff0f0;
+        box-shadow: 0 0 0 3px #e03131, var(--edge);
+        transition: background 100ms ease, box-shadow 100ms ease;
+    }
+
     /* a soft glow round its inside edge at its top and bottom, in its
        first three and last buttons' colours (radialMenu.js glowColumn),
        only near the edge */
@@ -3754,6 +4206,10 @@
         background: color-mix(in srgb, var(--colour) 9%, #fff);
         box-shadow: none;
         cursor: grab;
+        /* a touch here is the page's: else the browser takes a drag out as
+           a scroll of the list and cancels it after the first move, and the
+           block is left on the canvas (radialMenu.js scrolls the list) */
+        touch-action: none;
         animation: wheel-tile-in 180ms ease-out var(--delay) backwards;
         transition: border-color 100ms ease, background 100ms ease;
     }
@@ -3831,25 +4287,30 @@
         box-shadow: none;
     }
 
-    /* a stack lying on another (radialMenu.js): both pulse red, and the
-       one on top lets the one under it show through */
-    .proto-overlap {
-        animation: overlap-pulse 900ms ease-in-out infinite alternate;
+    /* the arrows a stack leaves when it slides off another (radialMenu.js):
+       they show along its way as it goes, then fade */
+    .stack-slide-trail path {
+        fill: none;
+        stroke: #5f6b7a;
+        stroke-width: 3.5px;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+        opacity: 0;
+        animation: slide-trail 1500ms ease-out forwards;
     }
 
-    .proto-overlap-top {
-        opacity: 0.6;
-    }
-
-    @keyframes overlap-pulse {
-        from {
-            filter: drop-shadow(0 0 0 rgba(229, 72, 77, 0));
+    @keyframes slide-trail {
+        12% {
+            opacity: 0.85;
+        }
+        45% {
+            opacity: 0.85;
         }
         to {
-            filter: drop-shadow(0 0 3px #e5484d) drop-shadow(0 0 6px rgba(229, 72, 77, 0.7));
+            opacity: 0;
         }
     }
-
     /* a clipboard stack's x, in its tile's top right corner */
     .block-grid .block-grid__tile {
         position: relative;

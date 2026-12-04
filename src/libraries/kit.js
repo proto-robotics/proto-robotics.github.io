@@ -77,15 +77,29 @@ export const stops = () =>
  * named by type alone; they all write their number, and take the colour of
  * the block they sit in (mods/stepBlocks.js).
  */
-/** Every hidden number block type the kit has made, to its default value. */
+/** Every hidden number block type the kit has made, to its default value and range. */
 export const numberShadows = new Map()
-const numberShadow = (value) => {
-    const type = `num_${String(value).replace('-', 'm').replace('.', '_')}`
-    numberShadows.set(type, value)
+const numberShadow = (value, range) => {
+    const written = (n) => String(n).replace('-', 'm').replace('.', '_')
+    const type = `num_${written(value)}${range ? `_to_${written(range.min)}_${written(range.max)}` : ''}`
+    numberShadows.set(type, { value, ...range })
+    // (the type without the range too: what programs saved before it hold)
+    if (range && !numberShadows.has(`num_${written(value)}`)) {
+        numberShadows.set(`num_${written(value)}`, { value })
+    }
     return type
 }
-/** A number slot with its default. */
-export const num = (name, value) => slot(name, 'Number', numberShadow(value))
+/**
+ * A number slot with its default, and its range if it has one: a number
+ * typed past the range is held to it, and a message says so (engine.js).
+ * @param {string} name
+ * @param {number} value
+ * @param {{min: number, max: number, what: string}} [range] `what` names
+ *     the number in that message: "Power goes from -100 to 100".
+ */
+export const num = (name, value, range) => slot(name, 'Number', numberShadow(value, range))
+/** A motor's power: -100 to 100 (below 0 turns it the other way). */
+export const POWER = { min: -100, max: 100, what: 'Power' }
 /** The Python of a number slot: what is in it, or 0 if it is empty. */
 export const val = (block, name) =>
     pythonGenerator.valueToCode(block, name, Order.NONE) || '0'

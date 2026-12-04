@@ -35,6 +35,7 @@ import {
     units,
     stops,
     num,
+    POWER,
     val,
     buttons,
     deviceOf,
@@ -85,7 +86,7 @@ export const make = {
                     field('name', deviceField('drive_motor')),
                     field('way', ways),
                     text('at'),
-                    num('power', 50),
+                    num('power', 50, POWER),
                     text('power for'),
                     num('amount', 1),
                     field('unit', units),
@@ -100,7 +101,7 @@ export const make = {
                     field('name', deviceField('drive_motor')),
                     field('way', ways),
                     text('at'),
-                    num('power', 50),
+                    num('power', 50, POWER),
                     text('power'),
                 ],
                 (b) => stepCall(b, 'spin'),
@@ -158,6 +159,23 @@ export const make = {
                     Order.FUNCTION_CALL,
                 ],
                 numberOut,
+            ),
+            example(
+                'Drive motors',
+                'A drive motor is a motor that spins: a wheel, an arm, a fan. Before a block can use one, it is set up in Devices & Variables, with three things.\n\n' +
+                    'Name: what your blocks call it, like arm or fan. One short word, no spaces.\n\n' +
+                    'Port: the number on the brain where its cable is plugged in, 0 to 3. It is printed by the plug. With the wrong port, the motor does not move.\n\n' +
+                    'Direction: which way forward turns it. If forward spins it the wrong way, pick the other direction here, instead of changing every block.\n\n' +
+                    'Here, the motor named arm is plugged into port 0, and spins forward for 1 second.',
+                [ARM],
+                [
+                    {
+                        type: 'motorSpin',
+                        x: 12,
+                        y: 12,
+                        fields: { name: 'arm', way: 'forward', power: 50, amount: 1, unit: 'seconds' },
+                    },
+                ],
             ),
             example(
                 'Lift an arm a quarter turn',
@@ -250,7 +268,7 @@ export const make = {
                     field('name', deviceField('drivetrain')),
                     field('way', ways),
                     text('at'),
-                    num('power', 50),
+                    num('power', 50, POWER),
                     text('power for'),
                     num('amount', 1),
                     field('unit', units),
@@ -265,7 +283,7 @@ export const make = {
                     field('name', deviceField('drivetrain')),
                     field('way', ways),
                     text('at'),
-                    num('power', 50),
+                    num('power', 50, POWER),
                     text('power'),
                 ],
                 (b) => stepCall(b, 'drive'),
@@ -279,7 +297,7 @@ export const make = {
                     field('name', deviceField('drivetrain')),
                     field('way', turns),
                     text('at'),
-                    num('power', 50),
+                    num('power', 50, POWER),
                     text('power for'),
                     num('amount', 1),
                     field('unit', units),
@@ -294,7 +312,7 @@ export const make = {
                     field('name', deviceField('drivetrain')),
                     field('way', turns),
                     text('at'),
-                    num('power', 50),
+                    num('power', 50, POWER),
                     text('power'),
                 ],
                 (b) => stepCall(b, 'turn'),
@@ -309,11 +327,11 @@ export const make = {
                     text('left'),
                     field('leftWay', wheelWays('forward')),
                     text('at'),
-                    num('left', 50),
+                    num('left', 50, POWER),
                     text('right'),
                     field('rightWay', wheelWays('forward')),
                     text('at'),
-                    num('right', 25),
+                    num('right', 25, POWER),
                     text('power for'),
                     num('time', 1),
                     text('seconds'),
@@ -328,9 +346,9 @@ export const make = {
                     field('name', deviceField('drivetrain')),
                     field('way', ways),
                     text('left at'),
-                    num('left', 50),
+                    num('left', 50, POWER),
                     text('right at'),
-                    num('right', 25),
+                    num('right', 25, POWER),
                     text('power'),
                 ],
                 (b) => {
@@ -351,7 +369,7 @@ export const make = {
                     text('right'),
                     num('rightDegrees', 360),
                     text('degrees at'),
-                    num('power', 50),
+                    num('power', 50, POWER),
                     text('power'),
                 ],
                 (b) => {
@@ -371,6 +389,22 @@ export const make = {
                     field('mode', stops),
                 ],
                 stopCall,
+            ),
+            example(
+                'Drivetrains',
+                'A drivetrain is two or more drive motors that move a robot together, like its left and right wheels. One Drive block then moves them all at once.\n\n' +
+                    'Set up each wheel motor first (its name, port and direction). Then add a drivetrain, name it, and pick its motors: the left wheel first, then the right.\n\n' +
+                    'Wheels on opposite sides face opposite ways, so one of them needs the other direction. If the robot spins when it should drive straight, change the direction of one wheel motor.\n\n' +
+                    'Here, the drivetrain named robot is made of the motors left and right, and drives forward for 2 seconds.',
+                [LEFT, RIGHT, ROBOT],
+                [
+                    {
+                        type: 'driveFor',
+                        x: 12,
+                        y: 12,
+                        fields: { name: 'robot', way: 'forward', power: 50, amount: 2, unit: 'seconds' },
+                    },
+                ],
             ),
             example(
                 'Drive a square',
@@ -657,7 +691,8 @@ export const make = {
                 'Runs the blocks inside again and again, until the program is stopped.',
                 [text('Forever'), slot('input', 'Void')],
                 (b, g) => `while True:\n${inside(b, g)}`,
-                { loop: true },
+                // nothing goes under it: it never ends, so that would never run
+                { loop: true, last: true },
             ),
             block(
                 'repeatFor',
@@ -903,6 +938,27 @@ export const make = {
                 [field('name', deviceField('variable'))],
                 (b) => [deviceOf(b), Order.ATOMIC],
                 { ...numberOut, inputsInline: true },
+            ),
+            example(
+                'Variables',
+                'A variable is a number your program remembers, like a score or how many times a button was pressed. Set one up in Devices & Variables: give it a name, and the number it starts at.\n\n' +
+                    'Set gives it a new number. Change adds to it: change by 1 counts up, change by -1 counts down. Its own block goes in any slot that takes a number, so a Wait or a Spin can use it.\n\n' +
+                    'Here, the variable count starts at 0, goes up by 1, and the program waits that many seconds.',
+                [{ kind: 'variable', name: 'count', value: '0' }],
+                [
+                    {
+                        type: 'varChange',
+                        x: 12,
+                        y: 12,
+                        fields: { name: 'count', value: 1 },
+                        next: {
+                            block: {
+                                type: 'wait',
+                                inputs: { time: { block: { type: 'varGet', fields: { name: 'count' } } } },
+                            },
+                        },
+                    },
+                ],
             ),
             example(
                 'Count presses',

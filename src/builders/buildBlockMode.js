@@ -25,6 +25,7 @@ import {
     startMultiselect,
 } from '../helpers/blocklyHelper'
 import {
+    markCodeLines,
     createCodeMirrorView,
     getCodeMirrorText,
     programPreamble,
@@ -45,6 +46,7 @@ import { saveFilesInZip } from '../helpers/zipHelper'
 import { getRoot } from '../helpers/rootHelper'
 import { devicesButton } from '../mods/devicesDialog'
 import { addNote, startNotes } from '../mods/notes'
+import { startKeepEditInView } from '../mods/keepEditInView'
 import { createClickModes } from '../mods/clickModes'
 import { startRadialMenu } from '../mods/radialMenu'
 import { startBlockSounds } from '../mods/blockSounds'
@@ -216,7 +218,10 @@ export default (
     )
 
     /**
-     * Shows a block that has a problem: scrolls to it and selects it.
+     * Shows a block that has a problem (from Issues, or Send to Brain's
+     * list): scrolls to it, and it glows for a moment (styles.css). It is
+     * not selected: a selection stays, and its outline with it, until
+     * something else is picked.
      * @param {object} block
      */
     const showBlock = (block) => {
@@ -225,7 +230,11 @@ export default (
             return
         }
         workspace.centerOnBlock(block.id)
-        block.select()
+        const root = block.getSvgRoot()
+        root.classList.remove('proto-found')
+        void root.getBoundingClientRect() // (again, if shown again)
+        root.classList.add('proto-found')
+        root.addEventListener('animationend', () => root.classList.remove('proto-found'), { once: true })
     }
 
     /** Checks the program, marks its blocks and lists what is wrong. */
@@ -246,11 +255,23 @@ export default (
 
     // ---- state ---------------------------------------------------------------
 
+    /**
+     * Whether the saved program has been put on the canvas. Until it has,
+     * nothing is saved: what is on the canvas before then (nothing, or the
+     * devices alone) would be saved over the learner's program, and lost
+     * for good if loading it then failed.
+     */
+    let loaded = false
+    /** Where the last program that had blocks is kept, to get it back. */
+    const BACKUP_KEY = 'blocklyState.backup'
+
     /** Saves the workspace to local storage and reports the change. */
     const saveState = () => {
         const state = getBlocklyState(blocklyInstance)
-        if (persist) {
-            localStorage.setItem('blocklyState', JSON.stringify(state))
+        if (persist && loaded) {
+            const text = JSON.stringify(state)
+            localStorage.setItem('blocklyState', text)
+            if (state?.blocks?.blocks?.length) localStorage.setItem(BACKUP_KEY, text)
         }
         onChange?.({ code: getCodeMirrorText(codePreview), state })
     }
@@ -268,9 +289,68 @@ export default (
         if (previousState) {
             // Defer loading until Blockly has completed its initial layout.
             setTimeout(() => {
-                setBlocklyState(blocklyInstance, previousState)
+                try {
+                    setBlocklyState(blocklyInstance, previousState)
+                    loaded = true
+                } catch (error) {
+                    // (the saved program stays as it was: nothing is saved
+                    // over it until this is fixed)
+                    console.error('The saved program did not load:', error)
+                }
             })
+        } else {
+            loaded = true
         }
+    }
+
+    /**
+     * Opens the Code tab at the lines a block writes (with the blocks
+     * inside it), marked. A block in a slot shows the block it is in. The
+     * program is written once more with a marker before each block's
+     * lines, which says where each one starts.
+     */
+    const MARKER = /^\s*#@proto '(.*)'$/
+    const showBlockCode = (block) => {
+        const workspace = blocklyInstance.workspace
+        if (!workspace) return
+        let target = block
+        while (target.outputConnection && target.getParent()) target = target.getParent()
+        refreshProgram()
+        const prefix = pythonGenerator.STATEMENT_PREFIX
+        pythonGenerator.STATEMENT_PREFIX = '#@proto %1\n'
+        let written
+        try {
+            written = pythonGenerator.workspaceToCode(workspace)
+        } finally {
+            pythonGenerator.STATEMENT_PREFIX = prefix
+        }
+        const lines = []
+        const starts = []
+        for (const line of written.split('\n')) {
+            const mark = line.match(MARKER)
+            if (mark) starts.push({ id: mark[1], line: lines.length })
+            else lines.push(line)
+        }
+        const own = starts.findIndex(({ id }) => id === target.id)
+        if (own < 0) return
+        // what is inside it (its slots and mouths), not the blocks under it
+        const inside = new Set(
+            target
+                .getChildren(false)
+                .filter((child) => child !== target.getNextBlock())
+                .flatMap((child) => child.getDescendants(false))
+                .map((b) => b.id),
+        )
+        // it ends where the next block not inside it starts
+        const next = starts.slice(own + 1).find(({ id }) => !inside.has(id))
+        let end = next ? next.line : lines.length
+        while (end > starts[own].line + 1 && !lines[end - 1].trim()) end--
+        // the blocks' code comes after the imports and the devices
+        const before = (programPreamble() + devicesCode(getDevices(workspace))).split('\n').length - 1
+        openDrawer(CodeDrawer)
+        requestAnimationFrame(() =>
+            markCodeLines(codePreview, before + starts[own].line + 1, before + end),
+        )
     }
 
     /**
@@ -349,11 +429,16 @@ export default (
                             openDevices: () => devices?.show(),
                             multiselect: () => blocklyInstance.multiselect,
                             revealIssues: (blockId) => issues?.reveal(blockId) ?? [],
+                            showCode: showCodePreview ? (block) => showBlockCode(block) : null,
                         }),
                     )
                     // notes: the edge handle, links to blocks, their lines
                     blocklyInstance.cleanupCallbacks.push(
                         startNotes(blocklyInstance.workspace, refreshProgram),
+                    )
+                    // what is typed into stays above the keyboard
+                    blocklyInstance.cleanupCallbacks.push(
+                        startKeepEditInView(blocklyInstance.workspace),
                     )
                 }
                 loadState(restoredState)
@@ -477,6 +562,8 @@ export default (
                         blocklyInstance,
                         JSON.parse(event.target.result),
                     )
+                    loaded = true
+                    saveState()
                 }
 
                 LoadPopUp.dispatchEvent(new Event(closePopUpEvent))
@@ -515,6 +602,8 @@ export default (
             } else {
                 blocklyInstance.workspace.clear()
             }
+            // (a program a host puts in is the program now: it saves)
+            loaded = true
             capacity?.update()
         },
     })
@@ -697,6 +786,27 @@ export default (
             .map((block) => unknownMessage(block.original_?.type ?? '?'))
         return [...new Set(messages)]
     }
+
+    /**
+     * The program's issues now, as the Issues list has them (checked again,
+     * so a change not yet listed counts): Send to Brain stops on an error
+     * and asks about a warning (buildBrainButton.js).
+     * @returns {{severity: string, message: string, where: string}[]}
+     */
+    mode.getSendIssues = () => {
+        const workspace = blocklyInstance.workspace
+        if (!workspace) return []
+        return lintBlocks(workspace).map(({ severity, message, where, block }) => ({
+            severity,
+            message,
+            where,
+            // (a block's issue goes to it; the Devices' open Devices)
+            onClick: block ? () => showBlock(block) : devices ? () => devices.show() : undefined,
+        }))
+    }
+
+    /** Opens the Issues list (from Send to Brain's pop-ups). */
+    mode.openIssues = () => issues && openDrawer(issues.drawer)
 
     /** Disposes of the workspace, for a host that removes the editor. */
     mode.dispose = () => {

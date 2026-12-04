@@ -22,6 +22,7 @@ import {
 } from '../helpers/popUpHelper'
 import { getRoot } from '../helpers/rootHelper'
 import { showToast } from '../helpers/toastHelper'
+import { issueSign, issuesShownEvent, worstOf } from '../helpers/issueSignHelper'
 
 /**
  * Walks the learner through connecting the brain, then opens the folder
@@ -103,6 +104,46 @@ const describeSendError = (error) =>
         ? 'The browser was not allowed to write to the brain.'
         : error.message
 
+/** How many of a kind of issue a pop-up lists before "and N more". */
+const LISTED = 4
+
+/**
+ * The issues as a list in a pop-up: where each is, then what is wrong. One
+ * that can show where it is (a block's) is a button: it closes the pop-up
+ * and goes to its block.
+ * @param {{message: string, where?: string, onClick?: () => void}[]} issues
+ * @param {() => void} close Closes the pop-up.
+ */
+const issueList = (issues, close) =>
+    tag(
+        'ul',
+        { class: 'send-issues' },
+        ...issues.slice(0, LISTED).map((issue) => {
+            const words = [issue.where ? tag('strong', `${issue.where}: `) : '', issue.message]
+            return tag(
+                'li',
+                issue.onClick
+                    ? button(
+                          { type: 'button', class: 'send-issue' },
+                          ...words,
+                          on('click', () => {
+                              close()
+                              issue.onClick()
+                          }),
+                      )
+                    : tag('span', ...words),
+            )
+        }),
+        ...(issues.length > LISTED ? [tag('li', `and ${issues.length - LISTED} more, in Issues`)] : []),
+    )
+
+/** A pop-up's title with the warning sign before it. */
+const signedTitle = (severity, words) => {
+    const { Sign, set } = issueSign()
+    set(severity)
+    return tag('h2', { class: 'send-issues-title' }, Sign, tag('span', words))
+}
+
 /**
  * Builds the Send to Brain button.
  * @param {object} options
@@ -114,9 +155,31 @@ const describeSendError = (error) =>
  * @param {() => string[]} [options.getBlockers] What keeps the program off
  *     the brain now (blocks that cannot run there), in words; it is not
  *     sent while there are any.
+ * @param {() => {severity: string, message: string, where?: string, onClick?: () => void}[]}
+ *     [options.getIssues] The program's issues now (the Issues list's): an
+ *     error keeps it off the brain, and a warning is asked about first.
+ * @param {() => void} [options.openIssues] Opens the Issues list.
  * @returns {HTMLButtonElement} The button.
  */
-export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers = () => [] }) => {
+export const buildBrainButton = ({
+    getProjectName,
+    getProjectFiles,
+    getBlockers = () => [],
+    getIssues = () => [],
+    openIssues = null,
+}) => {
+    /** See Issues: closes the pop-up and opens the list. */
+    const seeIssues = (close) =>
+        openIssues
+            ? button(
+                  'See Issues',
+                  { type: 'button', class: 'brain-missing-choose' },
+                  on('click', () => {
+                      close()
+                      openIssues()
+                  }),
+              )
+            : null
     /** @type {FileSystemDirectoryHandle|null} The remembered drive. */
     let brainHandle = null
     /** Set where the browser cannot write to a drive. */
@@ -146,6 +209,26 @@ export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers 
             )
             return false
         }
+        // an error: it would not run as written, so it is not sent
+        const issues = getIssues()
+        const errors = issues.filter((issue) => issue.severity !== 'warning' && issue.severity !== 'info')
+        if (errors.length) {
+            const close = () => Dialog.dispatchEvent(new Event(closePopUpEvent))
+            const Dialog = PopUp(
+                signedTitle('error', 'Fix the errors first'),
+                tag('p', `This code has ${errors.length === 1 ? 'an error' : `${errors.length} errors`}, so it can't go to the brain yet. Tap one to go to its block:`),
+                issueList(errors, close),
+                tag('div', { class: 'brain-missing-buttons' }, seeIssues(close)),
+            )
+            closeOnClickOutside(Dialog)
+            getRoot().appendChild(Dialog)
+            return false
+        }
+        // a warning: it runs, but likely not as meant; asked first
+        const warnings = issues.filter((issue) => issue.severity === 'warning')
+        if (warnings.length && !(await sendAnyway(warnings))) {
+            return false
+        }
         if (!brainHandle) {
             brainHandle = await connectBrainWithHelp()
             watch.refresh()
@@ -155,12 +238,53 @@ export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers 
         }
         const projectName = getProjectName() || 'proto'
         await sendToBrain(brainHandle, getProjectFiles(projectName))
-        BrainButton.textContent = 'Sent'
+        Label.textContent = 'Sent'
         setTimeout(() => {
-            BrainButton.textContent = 'Send to Brain'
+            Label.textContent = 'Send to Brain'
         }, 1500)
         return true
     }
+
+    /**
+     * Asks whether to send a program with warnings.
+     * @returns {Promise<boolean>} Whether Send Anyway was picked.
+     */
+    const sendAnyway = (warnings) =>
+        new Promise((resolve) => {
+            let answer = false
+            const close = () => Dialog.dispatchEvent(new Event(closePopUpEvent))
+            const Dialog = PopUp(
+                signedTitle('warning', 'Send with warnings?'),
+                tag(
+                    'p',
+                    `This code will run, but there is probably a mistake in it: it may not do what you want. ${warnings.length === 1 ? 'Here is the warning' : 'Here are the warnings'} (tap one to go to its block):`,
+                ),
+                issueList(warnings, close),
+                tag(
+                    'div',
+                    { class: 'brain-missing-buttons' },
+                    button(
+                        'Go Back',
+                        { type: 'button', class: 'brain-missing-choose' },
+                        on('click', close),
+                    ),
+                    seeIssues(close),
+                    button(
+                        'Send Anyway',
+                        { type: 'button' },
+                        on('click', () => {
+                            answer = true
+                            close()
+                        }),
+                    ),
+                ),
+            )
+            Dialog.addEventListener('close', () => resolve(answer))
+            // (closed without opening, it never fires close)
+            Dialog.addEventListener(closePopUpEvent, () => queueMicrotask(() => !Dialog.isConnected && resolve(answer)))
+            closeOnClickOutside(Dialog)
+            getRoot().appendChild(Dialog)
+        })
 
     /**
      * The drive is not there: say what to check, and offer to try again
@@ -224,8 +348,14 @@ export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers 
         getRoot().appendChild(Dialog)
     }
 
+    // the program's warning sign before its name, while it has an issue
+    // (issueSignHelper.js): an error keeps it from sending, a warning asks
+    const { Sign, set: setSign } = issueSign()
+    const Label = tag('span', 'Send to Brain')
+    document.addEventListener(issuesShownEvent, (event) => setSign(worstOf(event.detail)))
     const BrainButton = button(
-        'Send to Brain',
+        Sign,
+        Label,
         { type: 'button', id: 'brain-button' },
         on('click', async () => {
             if (unsupported) {
@@ -269,7 +399,7 @@ export const buildBrainButton = ({ getProjectName, getProjectFiles, getBlockers 
         brainHandle = handle
         unsupported = state === BrainState.UNSUPPORTED
         BrainButton.hidden = false
-        BrainButton.textContent =
+        Label.textContent =
             state === BrainState.NONE ? 'Connect Brain' : 'Send to Brain'
     })
 

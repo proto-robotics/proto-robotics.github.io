@@ -27,7 +27,9 @@ function scrollCheatSheetDrawerToElementNumber(drawer, elementNumber) {
 
     const panelBox = panel.getBoundingClientRect()
     const targetBox = target.getBoundingClientRect()
-    animateScrollTo(panel, panel.scrollTop + targetBox.top - panelBox.top - 8)
+    // (below the view buttons, which stay at the top as it scrolls)
+    const controls = panel.querySelector('cheatsheet-controls')?.offsetHeight ?? 0
+    animateScrollTo(panel, panel.scrollTop + targetBox.top - panelBox.top - controls - 8)
 
     return true
 }
@@ -88,7 +90,7 @@ export default function createCheatSheetDrawer(
         openDrawer(drawer)
         ensureContent()
 
-        requestAnimationFrame(() => {
+        const scroll = () => {
             if (event.detail?.elementNumber !== undefined) {
                 scrollCheatSheetDrawerToElementNumber(
                     drawer,
@@ -104,7 +106,11 @@ export default function createCheatSheetDrawer(
                     blockLookup,
                 )
             }
-        })
+        }
+        requestAnimationFrame(scroll)
+        // (opened for the first time, its pictures are still being drawn
+        // and the entries above grow: it scrolls again once they settle)
+        for (const ms of [400, 1000]) setTimeout(scroll, ms)
     })
 
     return drawer
