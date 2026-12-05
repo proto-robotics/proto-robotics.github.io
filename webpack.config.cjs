@@ -72,6 +72,9 @@ module.exports = {
                 // Images are looked up by path at runtime (see src/assets.js),
                 // so they keep their names.
                 { from: 'assets/images', to: 'assets/images' },
+                // Blockly's sprites and sounds, served locally instead of from
+                // Blockly's retired demo host. See src/helpers/blocklyHelper.js.
+                { from: 'node_modules/blockly/media', to: 'blockly-media' },
                 { from: 'favicon.ico' },
                 { from: 'CNAME', to: 'CNAME', toType: 'file' },
             ],

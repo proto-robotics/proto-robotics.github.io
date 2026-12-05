@@ -55,6 +55,10 @@ export const createBlocklyInstance = (
             pinch: !readonly,
         },
         trashcan: !readonly,
+        // Blockly's default media path points at blockly-demo.appspot.com,
+        // which no longer serves sprites.png (trashcan and zoom icons).
+        // webpack copies node_modules/blockly/media next to index.html.
+        media: 'blockly-media/',
         toolbox: hideToolbox ? undefined : toolbox,
     }
 
