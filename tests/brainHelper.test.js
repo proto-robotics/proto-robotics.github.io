@@ -118,7 +118,18 @@ describe('the name of a brain', () => {
         expect(notABrain({ name: 'PROTO_BRAIN_V0305' })).toBe(false)
         // no name, the root of a drive, or only a drive's serial number (as
         // Android names the root of a USB drive) says nothing either way
-        for (const name of ['', '\\', '/', 'E:', 'E:\\', '1A2B-3C4D', undefined]) {
+        for (const name of [
+            '',
+            '\\',
+            '/',
+            'E:',
+            'E:\\',
+            '1A2B-3C4D',
+            // what iPadOS gave for a real brain's drive, 2026-12-06
+            '67928729-3C97-3B69-9911-93F9561E47A7',
+            '67928729-3c97-3b69-9911-93f9561e47a7',
+            undefined,
+        ]) {
             expect(notABrain({ name })).toBe(false)
             expect(brainName({ name })).toBe('')
         }

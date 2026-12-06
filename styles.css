@@ -1541,6 +1541,14 @@
        (buildBrainButton.js): a heading like the Devices pop-up's, the two
        things to check as a numbered list, one button, and under a line the
        way to choose the drive again, as a link */
+    /* A drive's name is matched letter for letter against what the Files
+       list shows, so it must never be broken across lines with a hyphen
+       ("PRO-TO", seen on an iPad). */
+    div.popup-content,
+    div.popup-content * {
+        hyphens: manual;
+    }
+
     .brain-missing-title {
         margin: 0 0 8px;
         font-size: 20px;

@@ -146,9 +146,14 @@ const setTakenAnyway = (name) => {
  * of a drive (a browser on Windows can name a drive picked at its root by
  * its path, a lone backslash, and not by its label), or only a drive's
  * serial number (1A2B-3C4D, which Android's storage provider gives for the
- * root of a USB drive in place of its label).
+ * root of a USB drive in place of its label), or only a volume's id
+ * (67928729-3C97-3B69-9911-93F9561E47A7, which iPadOS gives for the root of
+ * a USB drive: seen with a real brain on 2026-12-06. The iPad app's plugin
+ * asks the volume for its label, so this is only what is left when it
+ * cannot).
  */
-const NO_NAME = /^(([a-z]:)?[\\/]*|[0-9a-f]{4}-[0-9a-f]{4})$/i
+const NO_NAME =
+    /^(([a-z]:)?[\\/]*|[0-9a-f]{4}-[0-9a-f]{4}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
 
 /**
  * @param {{name?: string}|null} handle A folder, as a handle.
