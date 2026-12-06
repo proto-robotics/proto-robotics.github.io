@@ -70,12 +70,37 @@ no toolbar there anyway.
   only the device kinds the toolbox offers, and keeps a name typed in a
   card when the pop-up is closed straight from the field.)
 
+## Send to Brain in a lesson
+
+Nothing to pass: the lesson chrome is how the button knows (README.md,
+"Send to Brain").
+
+- Only a brain's drive is taken. A folder whose name does not start with
+  `PROTO_BRAIN` is refused in the pop-up as it is picked ("That is not the
+  brain. You picked Documents. Pick the drive that starts with
+  PROTO_BRAIN."), and Choose the Brain opens the picker again. A folder
+  that an iPad remembered before this check is forgotten when the editor
+  opens, so the button says Connect Brain.
+- The note that says Sent has a second line, "Not the right brain? Press
+  here.", and a press on it opens Choose the Brain Again. The pop-up for a
+  send that failed has one button, Try Again, and Choose the Brain Again
+  as a link under the line.
+- In the iPad app the pop-ups say "this iPad" and describe the list of
+  places that opens; in a browser they say "this computer". Safari and
+  Firefox get "This Browser Cannot Send", which names the iPad app and
+  Chrome or Edge on a computer.
+- The button's words are as they were: Connect Brain, Send to Brain, Sent,
+  Choose the Brain. Try Sending Again is now Try Again, and Choose a
+  Different Drive is now Choose the Brain Again.
+
 ## The send event
 
 After every press of Send to Brain the editor dispatches `proto-ide:send`
 on `window` (README.md, "Events"). `src/classroom/sendWatch.ts` already
 listens for it and stops reading toasts once it has heard one, so nothing
-needs to change there.
+needs to change there. The event's detail and its reasons are unchanged; a
+folder refused for not being a brain is not an event, and the press ends
+as the pick after it does (`cancelled` when the learner gives up).
 
 ## Checked
 

@@ -57,6 +57,44 @@ number slots: `kit.num(name, default, min, max, step)`, or
 `kit.num(name, default, range)` with a range object (`kit.ranges.power`,
 `.seconds`, `.degrees`, `.times`) or a function of the block (`kit.byUnit`).
 
+## Send to Brain
+
+The button is `src/builders/buildBrainButton.js`; finding, remembering and
+writing to the drive is `src/helpers/brainHelper.js` (the browser's folder
+access in Chrome and Edge, the BrainFolder plugin in the apps).
+
+- **Which folder is a brain.** A brain's drive is named `PROTO_BRAIN_V` and
+  its version (`PROTO_BRAIN_V0305`). The name of the picked folder is all
+  the editor can see of it, so a folder is a brain when its name starts with
+  `PROTO_BRAIN` (any version, any case). A folder with no name to go by
+  (the root of a drive letter, which a browser on Windows can report as a
+  lone backslash) is not refused, since nothing says it is not the brain.
+- **Only a brain, in a lesson and in the apps.** In the lesson chrome and in
+  the iOS and Android apps, a folder that is not a brain is refused as it is
+  picked: the pop-up says so, names the folder, and keeps its Choose the
+  Brain button, so the picker opens again. A folder remembered from before
+  this check is forgotten when the editor opens, and the button says
+  Connect Brain. The full IDE in a browser on a computer still writes to
+  any folder that is picked, and says "Saved to a folder", not "Sent".
+- **Sent** is said, on the button and in the note, only of a brain.
+- **Choosing the drive again.** Every press ends in a way to do it: the
+  note that says Sent ("Not the right brain? Press here.") and every pop-up
+  that says a send failed ("Choose the Brain Again", under the line). Both
+  open the pop-up that connects the brain, and the program goes to the
+  drive picked there. In a browser a refused pick leaves the drive
+  remembered before; in the apps the plugin remembers a folder as it is
+  picked, so after a refused pick none is remembered.
+- **The words** name what the editor runs on (`brainDevice`: this iPad,
+  this iPhone, this tablet, this phone, this computer) and are written for a
+  child who reads at about grade 3: the first-time pop-up is three steps
+  and Choose the Brain; a failed send is the two things to check (the
+  cable, the switch) and Try Again. A browser that cannot write to a drive
+  says what can (the iPad app, or Chrome or Edge on a computer), and
+  points to Export only where the toolbar has it.
+
+The tests are `tests/brainHelper.test.js` (both providers against
+stand-ins) and `tests/brainButton.test.js`.
+
 ## Events
 
 ### `proto-ide:send`
@@ -79,8 +117,12 @@ window.addEventListener('proto-ide:send', (event) => {
 | `{ ok: false, reason: 'no_brain' }` | The remembered drive is not plugged in. |
 | `{ ok: false, reason: 'not_allowed' }` | The browser or the app was not allowed to write to the drive. |
 | `{ ok: false, reason: 'write_failed' }` | Writing the files failed in some other way. |
-| `{ ok: false, reason: 'cancelled' }` | The learner closed the connect pop-up or the drive picker. |
+| `{ ok: false, reason: 'cancelled' }` | The learner closed the connect pop-up or the drive picker (also after a folder was refused for not being a brain: a refusal is not an event of its own). |
 | `{ ok: false, reason: 'other' }` | Nothing was tried: the program has a block that cannot run on the brain, or this browser cannot write to a drive. |
+
+In the full IDE on a computer a folder that is not a brain is still written
+to, and the event is `{ ok: true, brain }` with that folder's name, as it
+always was; a host that counts brains checks the name.
 
 The event is dispatched before the editor's own toast. The embed page
 (`?embed`, in an iframe) also posts it to its parent as
