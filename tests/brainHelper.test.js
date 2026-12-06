@@ -78,6 +78,10 @@ describe('the name of a brain', () => {
         ['PROTO_BRAIN_V0305 1', true],
         ['proto_brain_v0305', true],
         ['PROTO BRAIN', true],
+        // the label PROTO's build of CircuitPython gives the drive, and the one stock CircuitPython gives it
+        ['PROTOBRAIN', true],
+        ['CIRCUITPY', true],
+        ['CIRCUITPY 1', true],
         ['Documents', false],
         ['On My iPad', false],
         ['MY_PROTO_BRAIN', false],
@@ -93,8 +97,9 @@ describe('the name of a brain', () => {
         const { notABrain, brainName } = await load()
         expect(notABrain({ name: 'Documents' })).toBe(true)
         expect(notABrain({ name: 'PROTO_BRAIN_V0305' })).toBe(false)
-        // no name, or the root of a drive, says nothing either way
-        for (const name of ['', '\\', '/', 'E:', 'E:\\', undefined]) {
+        // no name, the root of a drive, or only a drive's serial number (as
+        // Android names the root of a USB drive) says nothing either way
+        for (const name of ['', '\\', '/', 'E:', 'E:\\', '1A2B-3C4D', undefined]) {
             expect(notABrain({ name })).toBe(false)
             expect(brainName({ name })).toBe('')
         }
@@ -208,6 +213,15 @@ describe('in the app', () => {
         const app = plugin({ picked: drive })
         const helper = await load({ native: true, platform: 'ios', plugin: app })
         expect(await helper.connectBrain({ brainOnly: true })).toEqual({ uri: drive.uri, name: 'PROTO_BRAIN_V0305' })
+        expect(app.forget).not.toHaveBeenCalled()
+    })
+
+    test('a brain whose drive stock CircuitPython named is taken, and kept', async () => {
+        const stock = { uri: 'file:///private/var/mobile/LiveFiles/CIRCUITPY/', name: 'CIRCUITPY', reachable: true }
+        const app = plugin({ picked: stock, remembered: stock })
+        const helper = await load({ native: true, platform: 'ios', plugin: app })
+        expect(await helper.connectBrain({ brainOnly: true })).toEqual({ uri: stock.uri, name: 'CIRCUITPY' })
+        expect((await firstState(helper, { brainOnly: true })).state).toBe('ready')
         expect(app.forget).not.toHaveBeenCalled()
     })
 

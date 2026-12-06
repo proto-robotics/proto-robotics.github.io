@@ -13,9 +13,11 @@
  *     the system picker, a persistable permission, and writes through the
  *     platform. The handle is the folder's URI.
  *
- * A brain's drive is named PROTO_BRAIN_V and its version (PROTO_BRAIN_V0305).
- * The name of the picked folder is all either provider can see of it, so it
- * is what tells a brain from any other folder (isBrainName, notABrain). In
+ * A brain's drive is named PROTO_BRAIN_V and its version (PROTO_BRAIN_V0305),
+ * PROTOBRAIN, or, on a brain whose drive was made by stock CircuitPython,
+ * CIRCUITPY. The name of the picked folder is all either provider can see
+ * of it, so it is what tells a brain from any other folder (isBrainName,
+ * notABrain). In
  * a lesson and in the app only a brain is taken: another folder is refused
  * as it is picked, and one remembered from before is forgotten (`brainOnly`
  * in connectBrain and watchBrain).
@@ -70,16 +72,22 @@ const namedError = (name, message) => {
 /**
  * How a brain's drive is named: PROTO_BRAIN, then its version. Only the
  * start is checked, so a new version number, or the " 1" a computer adds
- * to a second drive of the same name, is still a brain.
+ * to a second drive of the same name, is still a brain. PROTO's build of
+ * CircuitPython labels the drive PROTOBRAIN (a drive's label holds 11
+ * letters at most). CIRCUITPY is the label stock CircuitPython gives it,
+ * and the label is only written when the drive is first made, so a brain
+ * set up with the stock build keeps it: such a brain must not be refused.
  */
-const BRAIN_NAME = /^PROTO[ _-]?BRAIN/i
+const BRAIN_NAME = /^(PROTO[ _-]?BRAIN|CIRCUITPY)/i
 
 /**
- * A name that says nothing about the folder: none at all, or only the root
+ * A name that says nothing about the folder: none at all, only the root
  * of a drive (a browser on Windows can name a drive picked at its root by
- * its path, a lone backslash, and not by its label).
+ * its path, a lone backslash, and not by its label), or only a drive's
+ * serial number (1A2B-3C4D, which Android's storage provider gives for the
+ * root of a USB drive in place of its label).
  */
-const NO_NAME = /^([a-z]:)?[\\/]*$/i
+const NO_NAME = /^(([a-z]:)?[\\/]*|[0-9a-f]{4}-[0-9a-f]{4})$/i
 
 /**
  * @param {{name?: string}|null} handle A folder, as a handle.

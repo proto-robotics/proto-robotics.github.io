@@ -66,9 +66,14 @@ access in Chrome and Edge, the BrainFolder plugin in the apps).
 - **Which folder is a brain.** A brain's drive is named `PROTO_BRAIN_V` and
   its version (`PROTO_BRAIN_V0305`). The name of the picked folder is all
   the editor can see of it, so a folder is a brain when its name starts with
-  `PROTO_BRAIN` (any version, any case). A folder with no name to go by
-  (the root of a drive letter, which a browser on Windows can report as a
-  lone backslash) is not refused, since nothing says it is not the brain.
+  `PROTO_BRAIN` (any version, any case), with `PROTOBRAIN` (the label
+  PROTO's build of CircuitPython gives the drive), or with `CIRCUITPY` (the
+  label stock CircuitPython gives it, which a brain set up with the stock
+  build keeps). A folder with no name to go by (the root of a drive letter,
+  which a browser on Windows can report as a lone backslash, or only a
+  drive's serial number such as `1A2B-3C4D`, which Android gives for the
+  root of a USB drive) is not refused, since nothing says it is not the
+  brain.
 - **Only a brain, in a lesson and in the apps.** In the lesson chrome and in
   the iOS and Android apps, a folder that is not a brain is refused as it is
   picked: the pop-up says so, names the folder, and keeps its Choose the

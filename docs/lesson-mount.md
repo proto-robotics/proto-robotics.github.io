@@ -75,8 +75,9 @@ no toolbar there anyway.
 Nothing to pass: the lesson chrome is how the button knows (README.md,
 "Send to Brain").
 
-- Only a brain's drive is taken. A folder whose name does not start with
-  `PROTO_BRAIN` is refused in the pop-up as it is picked ("That is not the
+- Only a brain's drive is taken. A folder whose name is not a brain's
+  (`PROTO_BRAIN`..., `PROTOBRAIN` or `CIRCUITPY`; README.md has the rule)
+  is refused in the pop-up as it is picked ("That is not the
   brain. You picked Documents. Pick the drive that starts with
   PROTO_BRAIN."), and Choose the Brain opens the picker again. A folder
   that an iPad remembered before this check is forgotten when the editor
