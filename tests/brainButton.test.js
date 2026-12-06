@@ -1,7 +1,8 @@
 /*
  * What Send to Brain says and offers (buildBrainButton.js):
  *   - a picked folder that is not a brain is refused in the pop-up, which
- *     stays open so the picker can be opened again;
+ *     stays open so the picker can be opened again, with a small way under
+ *     it for an adult to take the folder anyway;
  *   - "Sent" is said only of a brain; the full IDE on a computer still
  *     writes to any folder and calls it saved;
  *   - whatever a press ends in (the note that says Sent, a pop-up that
@@ -29,17 +30,24 @@ const reset = () =>
         pickOptions: [],
         written: [],
         watchOptions: null,
+        /** Set to pick, refuse and take with the real brainHelper.js (a stand-in picker and store under it). */
+        real: false,
         /** The watch's way to report a state, once a button is built. */
         report: null,
         send: async () => {},
     })
 reset()
 
+const helper = vi.hoisted(() => ({}))
+
 vi.mock('../src/helpers/brainHelper', async (importOriginal) => ({
-    ...(await importOriginal()),
+    ...Object.assign(helper, await importOriginal()),
     brainDevice: () => brain.device,
     connectBrain: async (options) => {
         brain.pickOptions.push(options)
+        if (brain.real) {
+            return helper.connectBrain(options)
+        }
         const pick = brain.picks.shift()
         if (pick instanceof Error) {
             throw pick
@@ -80,7 +88,39 @@ afterEach(() => {
     document.body.innerHTML = ''
     events = []
     reset()
+    vi.unstubAllGlobals()
+    delete window.showDirectoryPicker
+    localStorage.clear()
 })
+
+/**
+ * For the real brainHelper.js: a folder picker that hands over `folders` in
+ * turn, and a stand-in for the store it remembers the drive in.
+ * @returns {Map} What is remembered, by key.
+ */
+const realPicker = (folders) => {
+    brain.real = true
+    const kept = new Map()
+    const request = (result) => {
+        const made = { result }
+        queueMicrotask(() => made.onsuccess?.())
+        return made
+    }
+    const store = {
+        get: (key) => request(kept.get(key)),
+        put: (value, key) => {
+            kept.set(key, value)
+            return request(key)
+        },
+        delete: (key) => {
+            kept.delete(key)
+            return request()
+        },
+    }
+    vi.stubGlobal('indexedDB', { open: () => request({ transaction: () => ({ objectStore: () => store }) }) })
+    window.showDirectoryPicker = async () => folders.shift()
+    return kept
+}
 
 /** Lets pop-ups open and presses run their course. */
 const settle = async () => {
@@ -134,10 +174,15 @@ describe('a folder that is not a brain', () => {
         const trouble = popUp().querySelector('.popup-trouble')
         expect(trouble.hidden).toBe(false)
         expect(trouble.textContent).toBe(
-            'That is not the brain. You picked Documents. Pick the drive that starts with PROTO_BRAIN. ' +
+            'That is not the brain. You picked Documents. Pick the brain. Its name is CIRCUITPY, or starts with PROTO. ' +
                 'If you do not see it, check the cable and the switch.',
         )
+        // both ways on: the main button, and under it, small, the one for an adult
         expect(named('Choose the Brain').disabled).toBe(false)
+        const anyway = named('Use This Folder Anyway')
+        expect(anyway.matches('.brain-foot > button.brain-choose-again')).toBe(true)
+        expect(anyway.parentElement.textContent).toBe('For an adult: sure that Documents is the brain? Use This Folder Anyway')
+        expect(named('Choose the Brain').compareDocumentPosition(anyway) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         expect(brain.written).toEqual([])
         expect(events).toEqual([])
         expect(note()).toBeNull()
@@ -151,6 +196,66 @@ describe('a folder that is not a brain', () => {
         expect(events).toEqual([{ ok: true, brain: 'PROTO_BRAIN_V0412' }])
         expect(button.textContent).toBe('Sent')
         expect(brain.pickOptions).toEqual([{ brainOnly: true }, { brainOnly: true }])
+    })
+
+    test('the way to take a folder anyway is there only after a refusal, and goes when the picker opens again', async () => {
+        brain.state = 'none'
+        brain.picks = [notBrain('Documents'), Object.assign(new Error('closed'), { name: 'AbortError' })]
+        await press(build({ lesson: true }))
+        expect(named('Use This Folder Anyway')).toBeUndefined()
+        named('Choose the Brain').click()
+        await settle()
+        expect(named('Use This Folder Anyway')).toBeDefined()
+        // the picker again, closed this time: no refusal on show, so nothing to take
+        named('Choose the Brain').click()
+        await settle()
+        expect(popUp().querySelector('.popup-trouble').hidden).toBe(true)
+        expect(named('Use This Folder Anyway')).toBeUndefined()
+    })
+
+    test('an adult can take the refused folder anyway: it is sent to and called the brain, until the brain is chosen again', async () => {
+        brain.state = 'none'
+        const documents = { name: 'Documents' }
+        const drive = { name: 'PROTOBRAIN' }
+        const kept = realPicker([documents, drive, documents])
+        const button = build({ lesson: true })
+        await press(button)
+        named('Choose the Brain').click()
+        await settle()
+        // the default stands: Documents is refused first, and nothing is remembered or sent
+        expect(popUp().querySelector('.popup-trouble').textContent).toContain('That is not the brain. You picked Documents.')
+        expect(kept.size).toBe(0)
+        expect(brain.written).toEqual([])
+
+        named('Use This Folder Anyway').click()
+        await settle()
+        expect(popUp()).toBeNull()
+        expect(kept.get('brain')).toBe(documents)
+        expect(localStorage.getItem('proto-brain-anyway')).toBe('Documents')
+        expect(brain.written).toEqual([documents])
+        expect(events).toEqual([{ ok: true, brain: 'Documents' }])
+        // an adult said it is the brain, so it is called one
+        expect(button.textContent).toBe('Sent')
+        expect(note().title).toBe('Sent to the brain')
+
+        // choosing again from the note: the brain is picked, and Documents is let go of
+        note().toast.click()
+        await settle()
+        expect(words()).toContain('Your programs go to Documents now.')
+        named('Choose the Brain').click()
+        await settle()
+        expect(popUp()).toBeNull()
+        expect(kept.get('brain')).toBe(drive)
+        expect(localStorage.getItem('proto-brain-anyway')).toBeNull()
+        expect(brain.written).toEqual([documents, drive])
+
+        // so Documents is refused again the next time it is picked
+        note().toast.click()
+        await settle()
+        named('Choose the Brain').click()
+        await settle()
+        expect(popUp().querySelector('.popup-trouble').textContent).toContain('That is not the brain. You picked Documents.')
+        expect(kept.get('brain')).toBe(drive)
     })
 
     test('giving up after a refused pick is a cancelled send', async () => {
@@ -324,7 +429,7 @@ describe('the words', () => {
         const { first, missing } = await popUps('iPad')
         expect(first.words).toContain('Plug the brain into this iPad with its cable.')
         expect(first.words).toContain('Switch the brain on.')
-        expect(first.words).toContain('A list of places opens. Tap the one that starts with PROTO_BRAIN. Then tap Open.')
+        expect(first.words).toContain('A list of places opens. Tap the brain. Its name is CIRCUITPY, or starts with PROTO. Then tap Open.')
         expect(first.buttons).toEqual(['Choose the Brain'])
         expect(missing.words).toContain('Is the cable in the brain and in this iPad?')
         expect(missing.words).toContain('Is the brain switched on?')
@@ -337,12 +442,25 @@ describe('the words', () => {
     test('on a computer they say computer', async () => {
         const { first, missing } = await popUps('computer')
         expect(first.words).toContain('Plug the brain into this computer with its cable.')
-        expect(first.words).toContain('A window opens. Pick the drive that starts with PROTO_BRAIN.')
+        expect(first.words).toContain(
+            'A window opens. Pick the brain in it. Its name is CIRCUITPY, or starts with PROTO. Then let the browser use it.',
+        )
         expect(first.buttons).toEqual(['Choose the Brain'])
         expect(missing.words).toContain('Is the cable in the brain and in this computer?')
         expect(missing.buttons).toEqual(['Try Again'])
         for (const said of [first.words, missing.words]) {
             expect(said).not.toMatch(/iPad|tap /i)
+        }
+    })
+
+    test('how to know the brain is said in the words made from the names the check takes, and no one label is given as the brain\'s', async () => {
+        for (const device of ['iPad', 'tablet', 'computer']) {
+            const { first, missing } = await popUps(device)
+            document.body.innerHTML = ''
+            expect(first.words).toContain(helper.brainNameWords())
+            for (const said of [first.words, missing.words]) {
+                expect(said).not.toContain('PROTO_BRAIN')
+            }
         }
     })
 

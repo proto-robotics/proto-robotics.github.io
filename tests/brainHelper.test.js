@@ -66,6 +66,7 @@ const firstState = (helper, options) =>
 afterEach(() => {
     vi.unstubAllGlobals()
     delete window.showDirectoryPicker
+    localStorage.clear()
 })
 
 describe('the name of a brain', () => {
@@ -84,13 +85,31 @@ describe('the name of a brain', () => {
         ['CIRCUITPY 1', true],
         ['Documents', false],
         ['On My iPad', false],
+        // any label that starts with PROTO, as the pop-ups say
+        ['PROTO', true],
+        ['PROTO_V35', true],
         ['MY_PROTO_BRAIN', false],
-        ['PROTO', false],
+        ['PROTEIN', false],
+        ['MY_CIRCUITPY', false],
         ['', false],
         [undefined, false],
     ])('%s: %s', async (name, is) => {
         const { isBrainName } = await load()
         expect(isBrainName(name)).toBe(is)
+    })
+
+    test('the words the pop-ups say are made from the list of names the check takes', async () => {
+        const { BRAIN_NAMES, brainNameWords, isBrainName, notABrain } = await load()
+        expect(brainNameWords()).toBe('Its name is CIRCUITPY, or starts with PROTO.')
+        expect(BRAIN_NAMES.map((brain) => brain.name)).toEqual(['CIRCUITPY', 'PROTO'])
+        for (const { name, whole } of BRAIN_NAMES) {
+            // every name on the list is said, and is taken, alone and as the start of a longer one
+            expect(brainNameWords()).toContain(`${whole ? 'is' : 'starts with'} ${name}`)
+            expect(isBrainName(name)).toBe(true)
+            expect(notABrain({ name: `${name}BRAIN` })).toBe(false)
+        }
+        // and no one label is given as the brain's
+        expect(brainNameWords()).not.toContain('PROTO_BRAIN')
     })
 
     test('a folder with another name is not a brain; one with no name to go by is not refused', async () => {
@@ -165,6 +184,52 @@ describe('in a browser', () => {
         expect(kept.size).toBe(0)
     })
 
+    test('a refused folder taken anyway is the brain: remembered, kept when the editor opens again, until another folder is picked', async () => {
+        const kept = fakeStore()
+        const helper = await load()
+        const documents = folder('Documents')
+        window.showDirectoryPicker = async () => documents
+        // the default stands: it is refused first, and nothing is remembered
+        const error = await helper.connectBrain({ brainOnly: true }).catch((thrown) => thrown)
+        expect(error.name).toBe('NotBrainError')
+        expect(kept.size).toBe(0)
+        expect(await helper.takeRefusedFolder()).toBe(documents)
+        expect(kept.get('brain')).toBe(documents)
+        expect(helper.notABrain(documents)).toBe(false)
+
+        // the editor opens again (the page was loaded again)
+        const again = await load()
+        expect(await firstState(again, { brainOnly: true })).toEqual({ state: 'ready', handle: documents })
+        expect(kept.get('brain')).toBe(documents)
+        // another folder is still refused
+        window.showDirectoryPicker = async () => folder('Downloads')
+        await expect(again.connectBrain({ brainOnly: true })).rejects.toThrow()
+        expect(kept.get('brain')).toBe(documents)
+
+        // choosing again: a brain is picked, and Documents is a folder like any other once more
+        const drive = folder('PROTOBRAIN')
+        window.showDirectoryPicker = async () => drive
+        expect(await again.connectBrain({ brainOnly: true })).toBe(drive)
+        expect(again.notABrain(documents)).toBe(true)
+        window.showDirectoryPicker = async () => documents
+        await expect(again.connectBrain({ brainOnly: true })).rejects.toThrow()
+        expect(kept.get('brain')).toBe(drive)
+        // and one left behind in the store is forgotten at the next open
+        kept.set('brain', documents)
+        const later = await load()
+        expect((await firstState(later, { brainOnly: true })).state).toBe('none')
+        expect(kept.size).toBe(0)
+    })
+
+    test('a refused folder that is let go of cannot be taken', async () => {
+        fakeStore()
+        const helper = await load()
+        window.showDirectoryPicker = async () => folder('Documents')
+        await expect(helper.connectBrain({ brainOnly: true })).rejects.toThrow()
+        await helper.dropRefusedFolder()
+        await expect(helper.takeRefusedFolder()).rejects.toThrow('No folder was refused.')
+    })
+
     test('a remembered brain is kept', async () => {
         const kept = fakeStore()
         const drive = folder('PROTO_BRAIN_V0305')
@@ -200,13 +265,55 @@ describe('in the app', () => {
     const documents = { uri: 'file:///private/var/mobile/Documents/', name: 'Documents', reachable: true }
     const drive = { uri: 'file:///private/var/mobile/LiveFiles/PROTO_BRAIN_V0305/', name: 'PROTO_BRAIN_V0305', reachable: true }
 
-    test('a folder that is not a brain is refused at the pick, and the plugin is told to forget it', async () => {
+    test('a folder that is not a brain is refused at the pick, and the plugin is told to forget it once it is let go of', async () => {
         const app = plugin({ picked: documents })
         const helper = await load({ native: true, platform: 'ios', plugin: app })
         const error = await helper.connectBrain({ brainOnly: true }).catch((thrown) => thrown)
         expect(error.name).toBe('NotBrainError')
         expect(error.picked).toBe('Documents')
+        // the plugin keeps it while the pop-up offers to take it anyway
+        expect(app.forget).not.toHaveBeenCalled()
+        await helper.dropRefusedFolder()
         expect(app.forget).toHaveBeenCalledTimes(1)
+        // and there is nothing left to take
+        await expect(helper.takeRefusedFolder()).rejects.toThrow('No folder was refused.')
+    })
+
+    test('a refused folder is forgotten before the next pick, and by the watch if the app was closed on it', async () => {
+        const app = plugin({ picked: documents, remembered: documents })
+        const helper = await load({ native: true, platform: 'ios', plugin: app })
+        await expect(helper.connectBrain({ brainOnly: true })).rejects.toThrow()
+        await expect(helper.connectBrain({ brainOnly: true })).rejects.toThrow()
+        expect(app.forget).toHaveBeenCalledTimes(1)
+        // the app opens again with the refused folder still in the plugin
+        const again = await load({ native: true, platform: 'ios', plugin: app })
+        expect((await firstState(again, { brainOnly: true })).state).toBe('none')
+        expect(app.forget).toHaveBeenCalledTimes(2)
+    })
+
+    test('a refused folder taken anyway is the brain: kept when the editor opens again, until another folder is picked', async () => {
+        const app = plugin({ picked: documents, remembered: documents })
+        const helper = await load({ native: true, platform: 'ios', plugin: app })
+        await expect(helper.connectBrain({ brainOnly: true })).rejects.toThrow()
+        expect(await helper.takeRefusedFolder()).toEqual({ uri: documents.uri, name: 'Documents' })
+        expect(helper.notABrain({ name: 'Documents' })).toBe(false)
+        await helper.dropRefusedFolder()
+        expect(app.forget).not.toHaveBeenCalled()
+
+        // the editor opens again (the app was closed in between)
+        const again = await load({ native: true, platform: 'ios', plugin: app })
+        expect(await firstState(again, { brainOnly: true })).toEqual({
+            state: 'ready',
+            handle: { uri: documents.uri, name: 'Documents' },
+        })
+        expect(app.forget).not.toHaveBeenCalled()
+
+        // choosing again: a brain is picked, and Documents is a folder like any other once more
+        app.pick.mockResolvedValueOnce(drive)
+        expect((await again.connectBrain({ brainOnly: true })).name).toBe('PROTO_BRAIN_V0305')
+        expect(again.notABrain({ name: 'Documents' })).toBe(true)
+        const error = await again.connectBrain({ brainOnly: true }).catch((thrown) => thrown)
+        expect(error.name).toBe('NotBrainError')
     })
 
     test('a brain is taken', async () => {

@@ -9,8 +9,10 @@
  * Three things hold for every press:
  *   - In a lesson and in the app only a brain's drive is taken. A folder
  *     that is not one is refused as it is picked, with the picker offered
- *     again, and one remembered from before is forgotten. The full IDE on
- *     a computer still writes to any folder, and says "Saved", not "Sent".
+ *     again, and one remembered from before is forgotten. Under the
+ *     refusal, small, is a way through for an adult who knows the folder
+ *     is the brain (Use This Folder Anyway). The full IDE on a computer
+ *     still writes to any folder, and says "Saved", not "Sent".
  *   - Whatever a press ends in (the note that says Sent, or a pop-up that
  *     says why not) has a way to choose the drive again.
  *   - The pop-ups name the device the editor runs on (this iPad, this
@@ -23,9 +25,12 @@ import {
     BrainState,
     brainDevice,
     brainName,
+    brainNameWords,
     connectBrain,
+    dropRefusedFolder,
     notABrain,
     sendToBrain,
+    takeRefusedFolder,
     watchBrain,
 } from '../helpers/brainHelper'
 import {
@@ -36,21 +41,19 @@ import {
 import { getRoot } from '../helpers/rootHelper'
 import { showToast } from '../helpers/toastHelper'
 
-/** How the name of every brain's drive starts, as the pop-ups say it. */
-const BRAIN_DRIVE = 'PROTO_BRAIN'
-
 /**
  * The step that opens the picker, in the words of what opens on this
  * device: the Files list on an iPad, the system's list in the Android app,
- * a folder window on a computer.
+ * a folder window on a computer. How to know the brain in it is said in
+ * brainHelper.js's words (brainNameWords), made from the names it takes.
  * @param {string} device What brainDevice() says.
  * @returns {string}
  */
 const pickStep = (device) => {
     if (device === 'computer') {
         return (
-            'Press Choose the Brain. A window opens. Pick the drive that ' +
-            `starts with ${BRAIN_DRIVE}. Then let the browser use it.`
+            'Press Choose the Brain. A window opens. Pick the brain in it. ' +
+            `${brainNameWords()} Then let the browser use it.`
         )
     }
     const then =
@@ -58,8 +61,8 @@ const pickStep = (device) => {
             ? 'Then tap Open.'
             : 'Then let the app use it.'
     return (
-        'Press Choose the Brain. A list of places opens. Tap the one that ' +
-        `starts with ${BRAIN_DRIVE}. ${then}`
+        'Press Choose the Brain. A list of places opens. Tap the brain. ' +
+        `${brainNameWords()} ${then}`
     )
 }
 
@@ -71,14 +74,15 @@ const pickStep = (device) => {
 const notBrainWords = (picked) =>
     'That is not the brain. ' +
     (picked ? `You picked ${picked}. ` : '') +
-    `Pick the drive that starts with ${BRAIN_DRIVE}. ` +
+    `Pick the brain. ${brainNameWords()} ` +
     'If you do not see it, check the cable and the switch.'
 
 /**
  * Walks the learner through connecting the brain, then opens the folder
  * dialog from the popup's own button (the dialog may only open from a
  * click). A folder that is refused is said in the pop-up, which stays open
- * with its button, so the picker is offered again.
+ * with its button, so the picker is offered again; under it, small, an
+ * adult who knows the folder is the brain can take it anyway.
  * @param {object} options
  * @param {string} options.device What brainDevice() says.
  * @param {boolean} [options.brainOnly] Take only a brain's drive.
@@ -99,12 +103,54 @@ const connectBrainWithHelp = ({
         let handle = null
         const Trouble = tag('p', { class: 'popup-trouble', role: 'alert' })
         Trouble.hidden = true
+        const couldNotOpen = (error) => {
+            Trouble.textContent =
+                'The folder could not be opened here. ' + (error.message || '')
+            Trouble.hidden = false
+        }
+        // the way through for a brain under a name nobody expected: an
+        // adult takes the refused folder as the brain. On the page only
+        // after a refusal, small, under the button.
+        let Anyway = null
+        const hideAnyway = () => {
+            Anyway?.remove()
+            Anyway = null
+        }
+        const offerAnyway = (picked) => {
+            hideAnyway()
+            const AnywayButton = button(
+                'Use This Folder Anyway',
+                {
+                    type: 'button',
+                    class: 'brain-choose-again brain-use-anyway',
+                },
+                on('click', async () => {
+                    AnywayButton.disabled = true
+                    try {
+                        handle = await takeRefusedFolder()
+                        Dialog.dispatchEvent(new Event(closePopUpEvent))
+                    } catch (error) {
+                        hideAnyway()
+                        couldNotOpen(error)
+                    }
+                }),
+            )
+            Anyway = tag(
+                'p',
+                { class: 'brain-foot' },
+                `For an adult: sure that ${picked || 'this folder'} ` +
+                    'is the brain? ',
+                AnywayButton,
+            )
+            ChooseButton.after(Anyway)
+        }
         const ChooseButton = button(
             'Choose the Brain',
             { type: 'button', class: 'brain-missing-choose' },
             on('click', async () => {
                 ChooseButton.disabled = true
                 Trouble.hidden = true
+                hideAnyway()
                 try {
                     handle = await connectBrain({ brainOnly })
                     Dialog.dispatchEvent(new Event(closePopUpEvent))
@@ -114,11 +160,9 @@ const connectBrainWithHelp = ({
                     if (error.name === 'NotBrainError') {
                         Trouble.textContent = notBrainWords(error.picked)
                         Trouble.hidden = false
+                        offerAnyway(error.picked)
                     } else if (error.name !== 'AbortError') {
-                        Trouble.textContent =
-                            'The folder could not be opened here. ' +
-                            (error.message || '')
-                        Trouble.hidden = false
+                        couldNotOpen(error)
                     }
                 } finally {
                     ChooseButton.disabled = false
@@ -142,8 +186,13 @@ const connectBrainWithHelp = ({
             ChooseButton,
         )
         // the dialog's close event, not the content's (PopUp hands its
-        // children to the content element)
-        Dialog.addEventListener('close', () => resolve(handle))
+        // children to the content element). A refused folder that was not
+        // taken is let go of first.
+        Dialog.addEventListener('close', () => {
+            dropRefusedFolder()
+                .catch(() => {})
+                .then(() => resolve(handle))
+        })
         getRoot().appendChild(Dialog)
     })
 
@@ -243,8 +292,9 @@ export const buildBrainButton = ({
     const device = brainDevice()
     /**
      * Whether only a brain's drive will do: in a lesson, and in the app,
-     * where a child is sending to a robot. The full IDE on a computer
-     * keeps writing to whatever folder was picked.
+     * where a child is sending to a robot (an adult can still take a
+     * refused folder anyway). The full IDE on a computer keeps writing to
+     * whatever folder was picked.
      */
     const brainOnly = caption || device !== 'computer'
 

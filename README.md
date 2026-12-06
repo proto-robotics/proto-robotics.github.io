@@ -63,13 +63,16 @@ The button is `src/builders/buildBrainButton.js`; finding, remembering and
 writing to the drive is `src/helpers/brainHelper.js` (the browser's folder
 access in Chrome and Edge, the BrainFolder plugin in the apps).
 
-- **Which folder is a brain.** A brain's drive is named `PROTO_BRAIN_V` and
-  its version (`PROTO_BRAIN_V0305`). The name of the picked folder is all
-  the editor can see of it, so a folder is a brain when its name starts with
-  `PROTO_BRAIN` (any version, any case), with `PROTOBRAIN` (the label
-  PROTO's build of CircuitPython gives the drive), or with `CIRCUITPY` (the
-  label stock CircuitPython gives it, which a brain set up with the stock
-  build keeps). A folder with no name to go by (the root of a drive letter,
+- **Which folder is a brain.** A brain's drive carries the label the build
+  of CircuitPython that first made it gave it: `CIRCUITPY` from the stock
+  build, one that starts with `PROTO` (`PROTOBRAIN`, `PROTO_BRAIN_V0305`)
+  from PROTO's. The name of the picked folder is all the editor can see of
+  it, so a folder is a brain when its name starts with one of the names in
+  `BRAIN_NAMES` (`brainHelper.js`), in any case. That list is the one place
+  the names are kept: the check (`isBrainName`) and the sentence the
+  pop-ups say (`brainNameWords`: "Its name is CIRCUITPY, or starts with
+  PROTO.") are both made from it, and no pop-up gives one label as the
+  brain's. A folder with no name to go by (the root of a drive letter,
   which a browser on Windows can report as a lone backslash, or only a
   drive's serial number such as `1A2B-3C4D`, which Android gives for the
   root of a USB drive) is not refused, since nothing says it is not the
@@ -81,6 +84,16 @@ access in Chrome and Edge, the BrainFolder plugin in the apps).
   this check is forgotten when the editor opens, and the button says
   Connect Brain. The full IDE in a browser on a computer still writes to
   any folder that is picked, and says "Saved to a folder", not "Sent".
+- **A way through, for an adult.** A brain whose drive has a name nobody
+  expected must not leave a class stuck. Under the refusal, small, is "For
+  an adult: sure that Documents is the brain? Use This Folder Anyway"
+  (`takeRefusedFolder`). The folder is then remembered and counts as the
+  brain on that device (its name is kept in localStorage under
+  `proto-brain-anyway`), so it is sent to, called Sent, and not forgotten
+  when the editor opens again. It stops counting when another folder is
+  picked with Choose the Brain Again. It is only ever offered after a
+  refusal, so a child who picks Downloads is still told it is not the brain
+  first.
 - **Sent** is said, on the button and in the note, only of a brain.
 - **Choosing the drive again.** Every press ends in a way to do it: the
   note that says Sent ("Not the right brain? Press here.") and every pop-up
@@ -88,7 +101,8 @@ access in Chrome and Edge, the BrainFolder plugin in the apps).
   open the pop-up that connects the brain, and the program goes to the
   drive picked there. In a browser a refused pick leaves the drive
   remembered before; in the apps the plugin remembers a folder as it is
-  picked, so after a refused pick none is remembered.
+  picked, so after a refused pick none is remembered (the refused folder
+  is forgotten when the pop-up closes, unless it was taken anyway).
 - **The words** name what the editor runs on (`brainDevice`: this iPad,
   this iPhone, this tablet, this phone, this computer) and are written for a
   child who reads at about grade 3: the first-time pop-up is three steps

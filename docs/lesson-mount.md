@@ -76,12 +76,16 @@ Nothing to pass: the lesson chrome is how the button knows (README.md,
 "Send to Brain").
 
 - Only a brain's drive is taken. A folder whose name is not a brain's
-  (`PROTO_BRAIN`..., `PROTOBRAIN` or `CIRCUITPY`; README.md has the rule)
-  is refused in the pop-up as it is picked ("That is not the
-  brain. You picked Documents. Pick the drive that starts with
-  PROTO_BRAIN."), and Choose the Brain opens the picker again. A folder
-  that an iPad remembered before this check is forgotten when the editor
-  opens, so the button says Connect Brain.
+  (`CIRCUITPY`, or one that starts with `PROTO`; README.md has the rule)
+  is refused in the pop-up as it is picked ("That is not the brain. You
+  picked Documents. Pick the brain. Its name is CIRCUITPY, or starts with
+  PROTO."), and Choose the Brain opens the picker again. Under it, small,
+  an adult who knows the folder is the brain can press Use This Folder
+  Anyway; it then stays the brain on that device until another is chosen.
+  A folder that an iPad remembered before this check is forgotten when the
+  editor opens, so the button says Connect Brain.
+- A lesson that tells the learner how to know the brain says it as the
+  pop-up does: its name is CIRCUITPY, or starts with PROTO.
 - The note that says Sent has a second line, "Not the right brain? Press
   here.", and a press on it opens Choose the Brain Again. The pop-up for a
   send that failed has one button, Try Again, and Choose the Brain Again

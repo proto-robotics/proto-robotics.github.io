@@ -13,14 +13,16 @@
  *     the system picker, a persistable permission, and writes through the
  *     platform. The handle is the folder's URI.
  *
- * A brain's drive is named PROTO_BRAIN_V and its version (PROTO_BRAIN_V0305),
- * PROTOBRAIN, or, on a brain whose drive was made by stock CircuitPython,
- * CIRCUITPY. The name of the picked folder is all either provider can see
- * of it, so it is what tells a brain from any other folder (isBrainName,
- * notABrain). In
- * a lesson and in the app only a brain is taken: another folder is refused
- * as it is picked, and one remembered from before is forgotten (`brainOnly`
- * in connectBrain and watchBrain).
+ * A brain's drive carries the label the build of CircuitPython that made it
+ * gave it: CIRCUITPY, or one that starts with PROTO (BRAIN_NAMES, the one
+ * place the names are listed). The name of the picked folder is all either
+ * provider can see of it, so it is what tells a brain from any other folder
+ * (isBrainName, notABrain). In a lesson and in the app only a brain is
+ * taken: another folder is refused as it is picked, and one remembered from
+ * before is forgotten (`brainOnly` in connectBrain and watchBrain). A brain
+ * under a name nobody expected must still get through, so a refused folder
+ * can be taken anyway (takeRefusedFolder, for an adult): it then counts as
+ * the brain on this device until another folder is chosen.
  */
 
 import { Capacitor, registerPlugin } from '@capacitor/core'
@@ -70,15 +72,74 @@ const namedError = (name, message) => {
 // ---- which folder is a brain --------------------------------------------------
 
 /**
- * How a brain's drive is named: PROTO_BRAIN, then its version. Only the
- * start is checked, so a new version number, or the " 1" a computer adds
- * to a second drive of the same name, is still a brain. PROTO's build of
- * CircuitPython labels the drive PROTOBRAIN (a drive's label holds 11
- * letters at most). CIRCUITPY is the label stock CircuitPython gives it,
- * and the label is only written when the drive is first made, so a brain
- * set up with the stock build keeps it: such a brain must not be refused.
+ * The names a brain's drive goes by, and the one place they are listed: the
+ * check (isBrainName) and the words of the pop-ups (brainNameWords) are both
+ * made from this list, so they cannot say different things. The label is
+ * written when the drive is first made, by whichever build of CircuitPython
+ * made it: CIRCUITPY by the stock build, one that starts with PROTO
+ * (PROTOBRAIN, PROTO_BRAIN_V0305) by PROTO's. A `whole` name is said as the
+ * name itself, the others as how the name starts. Either way only the start
+ * is checked, in any case, so the " 1" a computer adds to a second drive of
+ * the same name is still a brain.
  */
-const BRAIN_NAME = /^(PROTO[ _-]?BRAIN|CIRCUITPY)/i
+export const BRAIN_NAMES = Object.freeze([
+    Object.freeze({ name: 'CIRCUITPY', whole: true }),
+    Object.freeze({ name: 'PROTO', whole: false }),
+])
+
+/**
+ * @returns {string} How to know the brain in a list of places, in one
+ *     sentence: "Its name is CIRCUITPY, or starts with PROTO."
+ */
+export const brainNameWords = () =>
+    'Its name ' +
+    BRAIN_NAMES.map(
+        ({ name, whole }) => `${whole ? 'is' : 'starts with'} ${name}`,
+    ).join(', or ') +
+    '.'
+
+/**
+ * Where the name of a folder that was taken anyway is kept (localStorage,
+ * in a browser and in the apps alike), so it is still the brain the next
+ * time the editor opens.
+ */
+const ANYWAY_KEY = 'proto-brain-anyway'
+
+/** That name as last read or set; undefined until it is first asked for. */
+let anyway
+
+/**
+ * @returns {string} The name of the folder that was taken anyway on this
+ *     device, or '' for none.
+ */
+const takenAnyway = () => {
+    if (anyway === undefined) {
+        try {
+            anyway = globalThis.localStorage?.getItem(ANYWAY_KEY) ?? ''
+        } catch {
+            anyway = ''
+        }
+    }
+    return anyway
+}
+
+/**
+ * Keeps, or with '' lets go of, the name of the folder taken anyway. Where
+ * nothing can be stored it holds until the page is closed.
+ * @param {string} name The folder's name.
+ */
+const setTakenAnyway = (name) => {
+    anyway = name
+    try {
+        if (name) {
+            globalThis.localStorage?.setItem(ANYWAY_KEY, name)
+        } else {
+            globalThis.localStorage?.removeItem(ANYWAY_KEY)
+        }
+    } catch {
+        // kept for this visit only
+    }
+}
 
 /**
  * A name that says nothing about the folder: none at all, only the root
@@ -103,20 +164,32 @@ export const brainName = (handle) => {
  * @param {string} name A folder's or a drive's name.
  * @returns {boolean} Whether it is the name of a brain's drive.
  */
-export const isBrainName = (name) =>
-    typeof name === 'string' && BRAIN_NAME.test(name.trim())
+export const isBrainName = (name) => {
+    if (typeof name !== 'string') {
+        return false
+    }
+    const upper = name.trim().toUpperCase()
+    return BRAIN_NAMES.some((brain) => upper.startsWith(brain.name))
+}
 
 /**
  * Whether a picked folder is plainly something other than a brain: it has a
- * name, and the name is not a brain's. A folder whose name cannot be read
- * is not called that, since nothing says it is not the brain.
+ * name, the name is not a brain's, and it is not the folder that was taken
+ * anyway on this device. A folder whose name cannot be read is not called
+ * that, since nothing says it is not the brain.
  * @param {{name?: string}|null} handle The folder, as a handle.
  * @returns {boolean}
  */
 export const notABrain = (handle) => {
     const name = brainName(handle)
-    return name !== '' && !BRAIN_NAME.test(name)
+    return name !== '' && !isBrainName(name) && name !== takenAnyway()
 }
+
+/**
+ * The folder the last pick refused, until it is taken anyway, another pick
+ * is made, or it is let go of.
+ */
+let refused = null
 
 /**
  * The error a pick is refused with when only a brain will do.
@@ -194,16 +267,31 @@ const browserProvider = {
 
     /** Must run from a click. Throws AbortError when the dialog is cancelled. */
     connect: async ({ brainOnly = false } = {}) => {
+        // nothing is awaited before the picker: it must open from the click
+        refused = null
         const handle = await window.showDirectoryPicker({
             id: 'proto-brain',
             mode: 'readwrite',
         })
         // refused before it is remembered, so a drive remembered before stays
         if (brainOnly && notABrain(handle)) {
+            refused = handle
             throw notBrainError(handle)
         }
-        await withStore('readwrite', (store) => store.put(handle, KEY))
+        await browserProvider.keep(handle)
+        // another folder is the brain now: one taken anyway is let go of
+        if (brainName(handle) !== takenAnyway()) {
+            setTakenAnyway('')
+        }
         return handle
+    },
+
+    /** Remembers a folder as the brain. */
+    keep: (handle) => withStore('readwrite', (store) => store.put(handle, KEY)),
+
+    /** Lets go of a refused folder: nothing of it was remembered. */
+    letGo: async () => {
+        refused = null
     },
 
     forget: () => withStore('readwrite', (store) => store.delete(KEY)),
@@ -288,14 +376,31 @@ const nativeProvider = {
         nativeHandle(await fromPlugin(BrainFolder.remembered())),
 
     connect: async ({ brainOnly = false } = {}) => {
+        await nativeProvider.letGo()
         const handle = nativeHandle(await fromPlugin(BrainFolder.pick()))
-        // the plugin remembers a folder as it is picked (in place of the
-        // one before), so a folder that is refused is forgotten again
+        // the plugin remembers a folder as it is picked, in place of the
+        // one before: a folder taken anyway before is gone with it
+        if (brainName(handle) !== takenAnyway()) {
+            setTakenAnyway('')
+        }
+        // a refused folder stays with the plugin for now, so that it can
+        // be taken anyway; letGo, the next pick or the watch forgets it
         if (brainOnly && notABrain(handle)) {
-            await fromPlugin(BrainFolder.forget())
+            refused = handle
             throw notBrainError(handle)
         }
         return handle
+    },
+
+    /** Remembers a folder as the brain: the plugin did, as it was picked. */
+    keep: async () => {},
+
+    /** Lets go of a refused folder, which the plugin still remembers. */
+    letGo: async () => {
+        if (refused) {
+            refused = null
+            await fromPlugin(BrainFolder.forget())
+        }
     },
 
     forget: () => fromPlugin(BrainFolder.forget()),
@@ -327,10 +432,37 @@ export const rememberedBrain = () => provider.remembered()
  *     other folder is not remembered, and the pick throws NotBrainError
  *     with the folder's name in `picked`. In a browser the drive remembered
  *     before stays; in the app the plugin has already let go of it, so
- *     none is remembered after a refused pick.
+ *     none is remembered after a refused pick. The refused folder can then
+ *     be taken anyway (takeRefusedFolder) or let go of (dropRefusedFolder).
  * @returns {Promise<object>} The picked drive, as a handle.
  */
 export const connectBrain = (options) => provider.connect(options)
+
+/**
+ * Takes the folder the last pick refused as the brain after all, for an
+ * adult who knows it is one (a brain whose drive has a name nobody
+ * expected). It is remembered, and it counts as the brain on this device,
+ * when the editor next opens too, until another folder is picked.
+ * @returns {Promise<object>} The folder, as a handle.
+ * @throws {Error} With name 'NotFoundError' when no pick was refused.
+ */
+export const takeRefusedFolder = async () => {
+    const handle = refused
+    if (!handle) {
+        throw namedError('NotFoundError', 'No folder was refused.')
+    }
+    await provider.keep(handle)
+    setTakenAnyway(brainName(handle))
+    refused = null
+    return handle
+}
+
+/**
+ * Lets go of the folder the last pick refused, if it was not taken anyway
+ * (the pop-up that offered it was closed).
+ * @returns {Promise<void>}
+ */
+export const dropRefusedFolder = () => provider.letGo()
 
 /**
  * What the editor runs on, as the pop-ups name it: 'iPad' or 'iPhone' in
@@ -349,8 +481,12 @@ export const brainDevice = () => {
     return /Mobile/.test(agent) ? 'phone' : 'tablet'
 }
 
-/** Forgets the remembered drive. */
-export const forgetBrain = () => provider.forget()
+/** Forgets the remembered drive, and that a folder was taken anyway. */
+export const forgetBrain = () => {
+    refused = null
+    setTakenAnyway('')
+    return provider.forget()
+}
 
 /**
  * Writes files onto the brain, replacing any with the same names.
@@ -368,7 +504,8 @@ export const sendToBrain = (handle, files) => provider.send(handle, files)
  *     {@link BrainState} and the drive, if any.
  * @param {object} [options]
  * @param {boolean} [options.brainOnly=false] Forget a remembered folder
- *     that is not a brain (one picked before picks were checked), so the
+ *     that is not a brain (one picked before picks were checked, not one
+ *     taken anyway since), so the
  *     state is NONE and the learner is asked for the brain again.
  * @param {number} [options.interval=3000] Milliseconds between checks.
  * @returns {{refresh: () => void, stop: () => void}} `refresh` re-reads the
@@ -401,7 +538,7 @@ export const watchBrain = (
             if (handle === undefined) {
                 let remembered = await provider.remembered()
                 if (brainOnly && remembered && notABrain(remembered)) {
-                    await provider.forget()
+                    await forgetBrain()
                     remembered = null
                 }
                 handle = remembered
