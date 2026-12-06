@@ -16,8 +16,10 @@ const brain = vi.hoisted(() => ({
     connect: async () => ({ name: 'PROTO_BRAIN_V0305' }),
 }))
 
-vi.mock('../src/helpers/brainHelper', () => ({
-    BrainState: { UNSUPPORTED: 'unsupported', NONE: 'none', READY: 'ready', MISSING: 'missing' },
+// the drive is the stand-in; what tells a brain from a folder is the real thing
+vi.mock('../src/helpers/brainHelper', async (importOriginal) => ({
+    ...(await importOriginal()),
+    brainDevice: () => 'computer',
     connectBrain: () => brain.connect(),
     sendToBrain: (...args) => brain.send(...args),
     watchBrain: (onState) => {

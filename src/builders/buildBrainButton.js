@@ -3,15 +3,28 @@
  * controller, which shows up as a USB drive; see brainHelper.js). The first
  * time it reads "Connect Brain", explains what to do, and asks for the
  * drive; after that it writes the program straight to the drive. It is
- * always there: unplugged, it says so and offers to pick a drive again;
- * where the browser cannot write to a drive, it says that when clicked.
+ * always there: unplugged, it says so; where the browser cannot write to a
+ * drive, it says that when clicked.
+ *
+ * Three things hold for every press:
+ *   - In a lesson and in the app only a brain's drive is taken. A folder
+ *     that is not one is refused as it is picked, with the picker offered
+ *     again, and one remembered from before is forgotten. The full IDE on
+ *     a computer still writes to any folder, and says "Saved", not "Sent".
+ *   - Whatever a press ends in (the note that says Sent, or a pop-up that
+ *     says why not) has a way to choose the drive again.
+ *   - The pop-ups name the device the editor runs on (this iPad, this
+ *     computer) and are written for a child who reads at about grade 3.
  */
 
 import { button, on, tag } from 'ellipsi'
 
 import {
     BrainState,
+    brainDevice,
+    brainName,
     connectBrain,
+    notABrain,
     sendToBrain,
     watchBrain,
 } from '../helpers/brainHelper'
@@ -23,14 +36,65 @@ import {
 import { getRoot } from '../helpers/rootHelper'
 import { showToast } from '../helpers/toastHelper'
 
+/** How the name of every brain's drive starts, as the pop-ups say it. */
+const BRAIN_DRIVE = 'PROTO_BRAIN'
+
+/**
+ * The step that opens the picker, in the words of what opens on this
+ * device: the Files list on an iPad, the system's list in the Android app,
+ * a folder window on a computer.
+ * @param {string} device What brainDevice() says.
+ * @returns {string}
+ */
+const pickStep = (device) => {
+    if (device === 'computer') {
+        return (
+            'Press Choose the Brain. A window opens. Pick the drive that ' +
+            `starts with ${BRAIN_DRIVE}. Then let the browser use it.`
+        )
+    }
+    const then =
+        device === 'iPad' || device === 'iPhone'
+            ? 'Then tap Open.'
+            : 'Then let the app use it.'
+    return (
+        'Press Choose the Brain. A list of places opens. Tap the one that ' +
+        `starts with ${BRAIN_DRIVE}. ${then}`
+    )
+}
+
+/**
+ * What to say when the folder that was picked is not a brain.
+ * @param {string} picked The folder's name.
+ * @returns {string}
+ */
+const notBrainWords = (picked) =>
+    'That is not the brain. ' +
+    (picked ? `You picked ${picked}. ` : '') +
+    `Pick the drive that starts with ${BRAIN_DRIVE}. ` +
+    'If you do not see it, check the cable and the switch.'
+
 /**
  * Walks the learner through connecting the brain, then opens the folder
  * dialog from the popup's own button (the dialog may only open from a
- * click).
- * @returns {Promise<FileSystemDirectoryHandle|null>} The drive, or null
- *     when the popup was closed instead.
+ * click). A folder that is refused is said in the pop-up, which stays open
+ * with its button, so the picker is offered again.
+ * @param {object} options
+ * @param {string} options.device What brainDevice() says.
+ * @param {boolean} [options.brainOnly] Take only a brain's drive.
+ * @param {boolean} [options.again] A drive was chosen before: the title
+ *     says so.
+ * @param {string} [options.current] The name of the drive programs go to
+ *     now, when there is one.
+ * @returns {Promise<object|null>} The drive, or null when the popup was
+ *     closed instead.
  */
-const connectBrainWithHelp = () =>
+const connectBrainWithHelp = ({
+    device,
+    brainOnly = false,
+    again = false,
+    current = '',
+}) =>
     new Promise((resolve) => {
         let handle = null
         const Trouble = tag('p', { class: 'popup-trouble', role: 'alert' })
@@ -42,12 +106,15 @@ const connectBrainWithHelp = () =>
                 ChooseButton.disabled = true
                 Trouble.hidden = true
                 try {
-                    handle = await connectBrain()
+                    handle = await connectBrain({ brainOnly })
                     Dialog.dispatchEvent(new Event(closePopUpEvent))
                 } catch (error) {
                     // a cancelled dialog is no trouble; anything else is
                     // said in the popup, since the picker gave no sign
-                    if (error.name !== 'AbortError') {
+                    if (error.name === 'NotBrainError') {
+                        Trouble.textContent = notBrainWords(error.picked)
+                        Trouble.hidden = false
+                    } else if (error.name !== 'AbortError') {
                         Trouble.textContent =
                             'The folder could not be opened here. ' +
                             (error.message || '')
@@ -59,31 +126,18 @@ const connectBrainWithHelp = () =>
             }),
         )
         const Dialog = PopUp(
-            tag('h2', 'Sending to the brain'),
+            tag('h2', again ? 'Choose the Brain Again' : 'Connect the Brain'),
+            ...(current
+                ? [tag('p', `Your programs go to ${current} now.`)]
+                : []),
             tag(
                 'ol',
                 { class: 'popup-steps' },
-                tag(
-                    'li',
-                    'Plug the brain into this device with its USB cable ',
-                    'and turn it on.',
-                ),
-                tag(
-                    'li',
-                    'Wait until it shows up as a drive, the way a USB ',
-                    'stick does.',
-                ),
-                tag(
-                    'li',
-                    'Press Choose the Brain. In the window that opens, ',
-                    'select that drive and allow access to it.',
-                ),
+                tag('li', `Plug the brain into this ${device} with its cable.`),
+                tag('li', 'Switch the brain on.'),
+                tag('li', pickStep(device)),
             ),
-            tag(
-                'p',
-                'This is only needed once. From then on Send to Brain ',
-                'sends your program straight to it.',
-            ),
+            ...(again ? [] : [tag('p', 'You only do this one time.')]),
             Trouble,
             ChooseButton,
         )
@@ -105,6 +159,9 @@ const connectBrainWithHelp = () =>
  *   cancelled    the learner closed the connect pop-up or the picker
  *   other        nothing was tried: the program has a block that cannot
  *                run on the brain, or this browser cannot write to a drive
+ * A folder that is refused because it is not a brain is not an event of
+ * its own: the pop-up stays open, and the press ends as the pick after it
+ * does (`cancelled` when the learner gives up).
  * Documented in README.md.
  */
 export const sendEvent = 'proto-ide:send'
@@ -130,14 +187,27 @@ const driveName = (handle) =>
     typeof handle?.name === 'string' && handle.name ? handle.name : undefined
 
 /**
- * Explains why nothing could be sent (the unplugged case has its own popup).
+ * Says in one plain sentence why nothing was sent (a drive that is not
+ * there has its own words).
  * @param {Error} error What sendToBrain threw.
+ * @param {string} device What brainDevice() says.
  * @returns {string} A sentence for the learner.
  */
-const describeSendError = (error) =>
-    error.name === 'NotAllowedError'
-        ? 'The browser was not allowed to write to the brain.'
-        : error.message
+const describeSendError = (error, device) => {
+    if (error.name !== 'NotAllowedError') {
+        return 'The brain did not take the program.'
+    }
+    return device === 'computer'
+        ? 'The browser was not allowed to write to the brain. ' +
+              'Try again and allow it.'
+        : `This ${device} was not allowed to write to the brain.`
+}
+
+/**
+ * The key of the note that says how a send went (toastHelper.js), so there
+ * is one such note at a time: the last send's.
+ */
+const SEND_KEY = 'brain-send'
 
 /**
  * Builds the Send to Brain button.
@@ -152,7 +222,9 @@ const describeSendError = (error) =>
  *     sent while there are any.
  * @param {boolean} [options.caption=false] A small line under the button
  *     that says what a press does next ("First time: connect the brain"),
- *     as its aria-label always does. The lesson chrome has it.
+ *     as its aria-label always does. The lesson chrome has it, and it is
+ *     how the button knows it is in a lesson: there only a brain's drive
+ *     is taken, and no pop-up points to Export.
  * @returns {HTMLElement} The button, or with a caption, the button and the
  *     line under it in one element (`.brain-send`). It dispatches
  *     `proto-ide:send` on the window after every press (sendEvent).
@@ -167,14 +239,38 @@ export const buildBrainButton = ({
     let brainHandle = null
     /** Set where the browser cannot write to a drive. */
     let unsupported = false
+    /** What the editor runs on: 'iPad', 'computer'... */
+    const device = brainDevice()
+    /**
+     * Whether only a brain's drive will do: in a lesson, and in the app,
+     * where a child is sending to a robot. The full IDE on a computer
+     * keeps writing to whatever folder was picked.
+     */
+    const brainOnly = caption || device !== 'computer'
 
+    /** What can send, said plainly, with no button that is not there. */
     const explainUnsupported = () => {
         getRoot().appendChild(
             PopUp(
-                'This browser does not support sending programs ',
-                'to the brain, or has it switched off. ',
-                'Chrome and Edge support it. ',
-                'Save still downloads the project.',
+                tag(
+                    'h2',
+                    { class: 'brain-missing-title' },
+                    device === 'computer'
+                        ? 'This Browser Cannot Send'
+                        : 'This App Cannot Send',
+                ),
+                tag(
+                    'p',
+                    device === 'computer'
+                        ? 'This browser cannot send a program to the ' +
+                              'brain. To send one, use the iPad app, or ' +
+                              'Chrome or Edge on a computer.'
+                        : 'This app cannot send a program to the brain.',
+                ),
+                // the lesson's toolbar has no Export
+                ...(caption
+                    ? []
+                    : [tag('p', 'Export still downloads the project.')]),
             ),
         )
     }
@@ -197,7 +293,7 @@ export const buildBrainButton = ({
             return { ok: false, reason: 'other' }
         }
         if (!brainHandle) {
-            brainHandle = await connectBrainWithHelp()
+            brainHandle = await connectBrainWithHelp({ device, brainOnly })
             watch.refresh()
             if (!brainHandle) {
                 return { ok: false, reason: 'cancelled' } // the popup was closed
@@ -205,22 +301,70 @@ export const buildBrainButton = ({
         }
         const projectName = getProjectName() || 'proto'
         await sendToBrain(brainHandle, getProjectFiles(projectName))
-        setLabel('Sent')
-        setTimeout(() => setLabel(stateLabel()), 1500)
+        // "Sent" is only for a brain; a folder is called a folder
+        showResult(notABrain(brainHandle) ? 'Saved' : 'Sent')
         return { ok: true, brain: driveName(brainHandle) }
     }
 
     /**
-     * The drive is not there: say what to check, and offer to try again
-     * or to pick the drive again (the way out of a wrong pick, too). The
-     * pick must start from the popup's own button, a click. A click
-     * outside the pop-up closes it.
+     * Picks the drive again, whatever the one remembered is doing, and
+     * sends to the new one. Reached from the note that says Sent and from
+     * every pop-up that says a send failed.
      */
-    const explainMissing = () => {
+    const chooseAgain = async () => {
+        const picked = await connectBrainWithHelp({
+            device,
+            brainOnly,
+            again: true,
+            current: brainName(brainHandle),
+        })
+        // a refused pick in the app leaves no drive remembered
+        watch.refresh()
+        if (picked) {
+            brainHandle = picked
+            BrainButton.click()
+        }
+    }
+
+    /**
+     * Says the program is on the brain, in a note that is also the way to
+     * choose the drive again: a press on it opens the pop-up for that. A
+     * folder that is not a brain (the full IDE on a computer) is not said
+     * to be one.
+     */
+    const saySent = () => {
+        const folder = notABrain(brainHandle)
+        showToast(
+            'success',
+            folder ? 'Saved to a folder' : 'Sent to the brain',
+            folder
+                ? `${brainName(brainHandle)} is not a brain. ` +
+                      'Press here to choose the brain.'
+                : 'Not the right brain? Press here.',
+            { key: SEND_KEY },
+        )
+        // the key leaves one such note at a time
+        document
+            .querySelector(`.toast[data-key="${SEND_KEY}"]`)
+            ?.addEventListener('click', chooseAgain)
+    }
+
+    /**
+     * The send failed: say what to check, with one button to try again
+     * (the same as pressing Send to Brain once the pop-up is gone), and
+     * under a line the way to choose the drive again. The pick must start
+     * from a button, a click. A click outside the pop-up closes it.
+     * @param {Error} error What sendToBrain threw.
+     */
+    const explainFailure = (error) => {
         const close = () => Dialog.dispatchEvent(new Event(closePopUpEvent))
-        // the same as pressing Send to Brain again, once the pop-up is gone
+        const missing = error.name === 'NotFoundError'
+        // a browser that was not allowed needs a yes, not a cable
+        const checks =
+            missing ||
+            !(device === 'computer' && error.name === 'NotAllowedError')
         const TryButton = button(
-            'Try Sending Again',
+            'Try Again',
             { type: 'button' },
             on('click', () => {
                 close()
@@ -228,45 +372,46 @@ export const buildBrainButton = ({
             }),
         )
         const ChooseButton = button(
-            'Choose a Different Drive',
-            { type: 'button' },
-            on('click', async () => {
-                ChooseButton.disabled = true
-                try {
-                    brainHandle = await connectBrain()
-                    watch.refresh()
-                    close()
-                } catch (error) {
-                    if (error.name !== 'AbortError') {
-                        throw error
-                    }
-                } finally {
-                    ChooseButton.disabled = false
-                }
+            'Choose the Brain Again',
+            { type: 'button', class: 'brain-choose-again' },
+            on('click', () => {
+                close()
+                chooseAgain()
             }),
         )
-        // what to check, in the order a kid would check it
         const Dialog = PopUp(
-            tag('h2', { class: 'brain-missing-title' }, "Can't Find the Brain"),
-            tag('p', 'Check that the brain is:'),
             tag(
-                'ol',
-                { class: 'brain-missing-checks' },
-                tag('li', 'Plugged in to this computer'),
-                tag('li', 'Switched on'),
+                'h2',
+                { class: 'brain-missing-title' },
+                missing ? "Can't Find the Brain" : 'The Program Was Not Sent',
             ),
+            ...(missing ? [] : [tag('p', describeSendError(error, device))]),
+            // what to check, in the order a kid would check it
+            ...(checks
+                ? [
+                      tag(
+                          'ol',
+                          { class: 'brain-missing-checks' },
+                          tag(
+                              'li',
+                              `Is the cable in the brain and in this ${device}?`,
+                          ),
+                          tag('li', 'Is the brain switched on?'),
+                      ),
+                  ]
+                : []),
+            tag('div', { class: 'brain-missing-buttons' }, TryButton),
             tag(
                 'p',
-                'If both are true, restart the brain: switch it off and on ',
-                'again, then press Send to Brain. If it still is not found, ',
-                'choose its drive again.',
-            ),
-            tag(
-                'div',
-                { class: 'brain-missing-buttons' },
-                TryButton,
+                { class: 'brain-foot' },
+                'Still stuck? Switch the brain off and on, then try again. ',
+                'If that does not help: ',
                 ChooseButton,
             ),
+            // what the write itself said, small, for whoever comes to help
+            ...(!missing && error.message
+                ? [tag('p', { class: 'brain-detail' }, error.message)]
+                : []),
         )
         closeOnClickOutside(Dialog)
         getRoot().appendChild(Dialog)
@@ -290,7 +435,7 @@ export const buildBrainButton = ({
                     outcome.ok && !outcome.brain ? { ok: true } : outcome,
                 )
                 if (outcome.ok) {
-                    showToast('success', 'Sent to the brain')
+                    saySent()
                 }
             } catch (error) {
                 reportSend({ ok: false, reason: sendReason(error) })
@@ -301,18 +446,10 @@ export const buildBrainButton = ({
                         'Sending failed',
                         error.name === 'NotFoundError'
                             ? "Can't find the brain"
-                            : describeSendError(error),
+                            : describeSendError(error, device),
+                        { key: SEND_KEY },
                     )
-                }
-                if (error.name === 'NotFoundError') {
-                    explainMissing()
-                } else if (error.name !== 'AbortError') {
-                    getRoot().appendChild(
-                        PopUp(
-                            'The program could not be sent. ' +
-                                describeSendError(error),
-                        ),
-                    )
+                    explainFailure(error)
                 }
                 watch.refresh()
             } finally {
@@ -334,21 +471,43 @@ export const buildBrainButton = ({
     const setLabel = (text) => {
         BrainButton.textContent = text
     }
+    /** Set while the button says how a send went, so the watch leaves it. */
+    let showingResult = false
+    /** Says "Sent" on the button for a moment, then its usual word. */
+    const showResult = (text) => {
+        showingResult = true
+        setLabel(text)
+        setTimeout(() => {
+            showingResult = false
+            setLabel(stateLabel())
+        }, 1500)
+    }
 
-    const watch = watchBrain((state, handle) => {
-        brainHandle = handle
-        brainState = state
-        unsupported = state === BrainState.UNSUPPORTED
-        BrainButton.hidden = false
-        setLabel(stateLabel())
-        // what a press does next, for a screen reader and (in lesson
-        // chrome) in the line under the button
-        const next = whatHappensNext[state] ?? whatHappensNext[BrainState.READY]
-        BrainButton.setAttribute('aria-label', `${stateLabel()}: ${next}`)
-        if (Caption) {
-            Caption.textContent = next
-        }
-    })
+    const watch = watchBrain(
+        (state, handle) => {
+            brainHandle = handle
+            brainState = state
+            unsupported = state === BrainState.UNSUPPORTED
+            BrainButton.hidden = false
+            // the first send's "Sent" is not written over by the watch
+            // finding the drive that was just picked
+            if (!showingResult) {
+                setLabel(stateLabel())
+            }
+            // what a press does next, for a screen reader and (in lesson
+            // chrome) in the line under the button
+            const next =
+                state === BrainState.UNSUPPORTED && device !== 'computer'
+                    ? 'This app cannot send'
+                    : (whatHappensNext[state] ??
+                      whatHappensNext[BrainState.READY])
+            BrainButton.setAttribute('aria-label', `${stateLabel()}: ${next}`)
+            if (Caption) {
+                Caption.textContent = next
+            }
+        },
+        { brainOnly },
+    )
 
     return Caption
         ? tag('div', { class: 'brain-send' }, BrainButton, Caption)
