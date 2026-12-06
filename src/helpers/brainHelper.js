@@ -12,6 +12,13 @@
  *   - In the app, the BrainFolder plugin (android/.../BrainFolderPlugin.java):
  *     the system picker, a persistable permission, and writes through the
  *     platform. The handle is the folder's URI.
+ *
+ * A brain's drive is named PROTO_BRAIN_V and its version (PROTO_BRAIN_V0305).
+ * The name of the picked folder is all either provider can see of it, so it
+ * is what tells a brain from any other folder (isBrainName, notABrain). In
+ * a lesson and in the app only a brain is taken: another folder is refused
+ * as it is picked, and one remembered from before is forgotten (`brainOnly`
+ * in connectBrain and watchBrain).
  */
 
 import { Capacitor, registerPlugin } from '@capacitor/core'
@@ -29,12 +36,6 @@ export const BrainState = Object.freeze({
 })
 
 /**
- * Makes an error with the name the button's messages are keyed on.
- * @param {string} name 'AbortError', 'NotFoundError', or 'NotAllowedError'.
- * @param {string} message What went wrong.
- * @returns {Error} The error.
- */
-/**
  * A promise that settles with `fallback` if `promise` has not settled in
  * time, so a drive that stops answering cannot stall the button.
  * @param {Promise} promise
@@ -51,9 +52,72 @@ const withinTime = (promise, ms, fallback) =>
 /** Milliseconds a check of the drive may take before it counts as present. */
 const CHECK_MS = 2000
 
+/**
+ * Makes an error with the name the button's messages are keyed on.
+ * @param {string} name 'AbortError', 'NotFoundError', 'NotAllowedError', or
+ *     'NotBrainError'.
+ * @param {string} message What went wrong.
+ * @returns {Error} The error.
+ */
 const namedError = (name, message) => {
     const error = new Error(message)
     error.name = name
+    return error
+}
+
+// ---- which folder is a brain --------------------------------------------------
+
+/**
+ * How a brain's drive is named: PROTO_BRAIN, then its version. Only the
+ * start is checked, so a new version number, or the " 1" a computer adds
+ * to a second drive of the same name, is still a brain.
+ */
+const BRAIN_NAME = /^PROTO[ _-]?BRAIN/i
+
+/**
+ * A name that says nothing about the folder: none at all, or only the root
+ * of a drive (a browser on Windows can name a drive picked at its root by
+ * its path, a lone backslash, and not by its label).
+ */
+const NO_NAME = /^([a-z]:)?[\\/]*$/i
+
+/**
+ * @param {{name?: string}|null} handle A folder, as a handle.
+ * @returns {string} The folder's name, or '' when it has none that says
+ *     anything.
+ */
+export const brainName = (handle) => {
+    const name = typeof handle?.name === 'string' ? handle.name.trim() : ''
+    return NO_NAME.test(name) ? '' : name
+}
+
+/**
+ * @param {string} name A folder's or a drive's name.
+ * @returns {boolean} Whether it is the name of a brain's drive.
+ */
+export const isBrainName = (name) =>
+    typeof name === 'string' && BRAIN_NAME.test(name.trim())
+
+/**
+ * Whether a picked folder is plainly something other than a brain: it has a
+ * name, and the name is not a brain's. A folder whose name cannot be read
+ * is not called that, since nothing says it is not the brain.
+ * @param {{name?: string}|null} handle The folder, as a handle.
+ * @returns {boolean}
+ */
+export const notABrain = (handle) => {
+    const name = brainName(handle)
+    return name !== '' && !BRAIN_NAME.test(name)
+}
+
+/**
+ * The error a pick is refused with when only a brain will do.
+ * @param {{name?: string}} handle The folder that was picked.
+ * @returns {Error} A 'NotBrainError'; `picked` is the folder's name.
+ */
+const notBrainError = (handle) => {
+    const error = namedError('NotBrainError', 'That folder is not a brain.')
+    error.picked = brainName(handle)
     return error
 }
 
@@ -121,11 +185,15 @@ const browserProvider = {
     },
 
     /** Must run from a click. Throws AbortError when the dialog is cancelled. */
-    connect: async () => {
+    connect: async ({ brainOnly = false } = {}) => {
         const handle = await window.showDirectoryPicker({
             id: 'proto-brain',
             mode: 'readwrite',
         })
+        // refused before it is remembered, so a drive remembered before stays
+        if (brainOnly && notABrain(handle)) {
+            throw notBrainError(handle)
+        }
         await withStore('readwrite', (store) => store.put(handle, KEY))
         return handle
     },
@@ -211,7 +279,16 @@ const nativeProvider = {
     remembered: async () =>
         nativeHandle(await fromPlugin(BrainFolder.remembered())),
 
-    connect: async () => nativeHandle(await fromPlugin(BrainFolder.pick())),
+    connect: async ({ brainOnly = false } = {}) => {
+        const handle = nativeHandle(await fromPlugin(BrainFolder.pick()))
+        // the plugin remembers a folder as it is picked (in place of the
+        // one before), so a folder that is refused is forgotten again
+        if (brainOnly && notABrain(handle)) {
+            await fromPlugin(BrainFolder.forget())
+            throw notBrainError(handle)
+        }
+        return handle
+    },
 
     forget: () => fromPlugin(BrainFolder.forget()),
 
@@ -237,9 +314,32 @@ export const rememberedBrain = () => provider.remembered()
 /**
  * Asks the learner to pick the brain's drive, and remembers it.
  * Must run from a click. Throws AbortError when the dialog is cancelled.
+ * @param {object} [options]
+ * @param {boolean} [options.brainOnly=false] Take only a brain's drive: any
+ *     other folder is not remembered, and the pick throws NotBrainError
+ *     with the folder's name in `picked`. In a browser the drive remembered
+ *     before stays; in the app the plugin has already let go of it, so
+ *     none is remembered after a refused pick.
  * @returns {Promise<object>} The picked drive, as a handle.
  */
-export const connectBrain = () => provider.connect()
+export const connectBrain = (options) => provider.connect(options)
+
+/**
+ * What the editor runs on, as the pop-ups name it: 'iPad' or 'iPhone' in
+ * the iOS app, 'tablet' or 'phone' in the Android app, 'computer' in a
+ * browser.
+ * @returns {'iPad'|'iPhone'|'tablet'|'phone'|'computer'}
+ */
+export const brainDevice = () => {
+    if (!Capacitor.isNativePlatform()) {
+        return 'computer'
+    }
+    const agent = globalThis.navigator?.userAgent ?? ''
+    if (Capacitor.getPlatform() === 'ios') {
+        return /iPhone|iPod/.test(agent) ? 'iPhone' : 'iPad'
+    }
+    return /Mobile/.test(agent) ? 'phone' : 'tablet'
+}
 
 /** Forgets the remembered drive. */
 export const forgetBrain = () => provider.forget()
@@ -258,12 +358,19 @@ export const sendToBrain = (handle, files) => provider.send(handle, files)
  * (checked every few seconds, since a plugged-in drive raises no event).
  * @param {(state: string, handle: object|null) => void} onState Receives a
  *     {@link BrainState} and the drive, if any.
- * @param {number} [interval=3000] Milliseconds between checks.
+ * @param {object} [options]
+ * @param {boolean} [options.brainOnly=false] Forget a remembered folder
+ *     that is not a brain (one picked before picks were checked), so the
+ *     state is NONE and the learner is asked for the brain again.
+ * @param {number} [options.interval=3000] Milliseconds between checks.
  * @returns {{refresh: () => void, stop: () => void}} `refresh` re-reads the
  *     remembered drive (after connecting or forgetting one); `stop` ends
  *     the watch.
  */
-export const watchBrain = (onState, interval = 3000) => {
+export const watchBrain = (
+    onState,
+    { brainOnly = false, interval = 3000 } = {},
+) => {
     let handle
     let lastState = null
     let checking = false
@@ -284,17 +391,25 @@ export const watchBrain = (onState, interval = 3000) => {
                 return
             }
             if (handle === undefined) {
-                handle = await provider.remembered()
+                let remembered = await provider.remembered()
+                if (brainOnly && remembered && notABrain(remembered)) {
+                    await provider.forget()
+                    remembered = null
+                }
+                handle = remembered
             }
-            if (!handle) {
+            // the drive this check is about: a refresh during it must not
+            // turn the report into one with no drive
+            const current = handle
+            if (!current) {
                 report(BrainState.NONE, null)
                 return
             }
             report(
-                (await provider.reachable(handle))
+                (await provider.reachable(current))
                     ? BrainState.READY
                     : BrainState.MISSING,
-                handle,
+                current,
             )
         } catch (error) {
             // a provider that cannot even be asked (a plugin that is not
