@@ -1537,8 +1537,10 @@
         }
     }
 
-    /* "Can't Find the Brain" (buildBrainButton.js): a heading like the
-       Devices pop-up's, then the two things to check as a numbered list */
+    /* "Can't Find the Brain" and "The Program Was Not Sent"
+       (buildBrainButton.js): a heading like the Devices pop-up's, the two
+       things to check as a numbered list, one button, and under a line the
+       way to choose the drive again, as a link */
     .brain-missing-title {
         margin: 0 0 8px;
         font-size: 20px;
@@ -1551,8 +1553,7 @@
         font-weight: 700;
     }
 
-    /* Try Sending Again first, the main choice; choosing the drive after,
-       as a white pill */
+    /* Try Again, the one button */
     .brain-missing-buttons {
         display: flex;
         flex-wrap: wrap;
@@ -1560,6 +1561,46 @@
         margin-top: 12px;
     }
 
+    div.popup-content > p.brain-foot {
+        margin: 16px 0 0;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+    }
+
+    /* a link in that line, with room for a finger above and below */
+    button.brain-choose-again {
+        display: inline-block;
+        margin: 0;
+        padding: 8px 0;
+        border: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+        font-size: inherit;
+        color: var(--blue-dark);
+        text-decoration: underline;
+        white-space: normal;
+    }
+
+    button.brain-choose-again:hover {
+        transform: none;
+        text-decoration: underline;
+    }
+
+    button.brain-choose-again::before {
+        content: none;
+    }
+
+    /* what the write itself said, for whoever comes to help */
+    div.popup-content > p.brain-detail {
+        margin: 6px 0 0;
+        font-size: 11px;
+        color: var(--text-faint);
+        overflow-wrap: anywhere;
+    }
+
+    /* Choose the Brain, in the pop-up that connects it: a white pill */
     button.brain-missing-choose {
         background: #fff;
         border: 1px solid var(--line-strong);
