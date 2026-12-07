@@ -68,7 +68,7 @@ export class ProtoToolbox extends ContinuousToolbox {
      * plugin's choice), and the tab column while it is folded.
      */
     getClientRect() {
-        const Column = simplifiedColumn()
+        const Column = simplifiedColumn(this.workspace_)
         if (Column) {
             // the simplified menu hides the toolbox (radialMenu.js), and
             // Blockly deletes nothing on a hidden one: its category column
@@ -85,13 +85,19 @@ export class ProtoToolbox extends ContinuousToolbox {
     /** The column shows that a drop there deletes, as the toolbox does. */
     updateCursorDeleteStyle_(over) {
         super.updateCursorDeleteStyle_(over)
-        simplifiedColumn()?.classList.toggle('is-deleting', over && this.wouldDelete_)
+        simplifiedColumn(this.workspace_)?.classList.toggle('is-deleting', over && this.wouldDelete_)
     }
 }
 
-/** The simplified menu's category column, while that menu is on. */
-const simplifiedColumn = () => {
-    if (!document.body.classList.contains('simplified')) return null
-    const Column = document.querySelector('.canvas-categories')
+/**
+ * The simplified menu's category column, while that menu is on for the
+ * editor the workspace is in (the page's body has the class, or a library
+ * editor's root does): the column on that editor's canvas.
+ */
+const simplifiedColumn = (workspace) => {
+    const On = workspace?.getInjectionDiv?.()?.closest('.simplified')
+    if (!On) return null
+    const Column = workspace.getInjectionDiv().closest('.block-canvas-wrap')?.querySelector('.canvas-categories') ??
+        On.querySelector('.canvas-categories')
     return Column?.getClientRects().length ? Column : null
 }

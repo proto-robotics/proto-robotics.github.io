@@ -136,8 +136,8 @@ window.addEventListener('proto-ide:send', (event) => {
 | `{ ok: false, reason: 'no_brain' }` | The remembered drive is not plugged in. |
 | `{ ok: false, reason: 'not_allowed' }` | The browser or the app was not allowed to write to the drive. |
 | `{ ok: false, reason: 'write_failed' }` | Writing the files failed in some other way. |
-| `{ ok: false, reason: 'cancelled' }` | The learner closed the connect pop-up or the drive picker (also after a folder was refused for not being a brain: a refusal is not an event of its own). |
-| `{ ok: false, reason: 'other' }` | Nothing was tried: the program has a block that cannot run on the brain, or this browser cannot write to a drive. |
+| `{ ok: false, reason: 'cancelled' }` | The learner closed the connect pop-up or the drive picker (also after a folder was refused for not being a brain: a refusal is not an event of its own), or pressed Go Back when asked to send a program with warnings. |
+| `{ ok: false, reason: 'other' }` | Nothing was tried: the program has a block that cannot run on the brain, or an error (the Issues list's: Fix the errors first), or this browser cannot write to a drive. |
 
 In the full IDE on a computer a folder that is not a brain is still written
 to, and the event is `{ ok: true, brain }` with that folder's name, as it

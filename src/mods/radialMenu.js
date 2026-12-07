@@ -532,7 +532,9 @@ export const openRingMenu = (Anchor, items) => {
  * @returns {() => void} Stops it.
  */
 export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
-    const isOn = () => document.body.classList.contains('simplified')
+    // on while the page's body has the class (the full IDE's switch), or a
+    // library editor's root has it (mountEditor's `simplified`)
+    const isOn = () => Boolean(Canvas.closest('.simplified'))
 
     // The toolbox and its block list go while the menu is on. Blockly
     // shows them again on its own (the block list each time it is
@@ -877,6 +879,30 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
             addNextBlocks: false,
         })
     const svgRootOf = (source) => source.svgRoot ?? source.getSvgRoot()
+
+    /**
+     * Whether a copy of a block (or a clipboard stack) still fits the
+     * editor's caps (maxBlocks, maxInstances), as the toolbox's block list
+     * greys out a block that does not: the wheel puts a block in without
+     * the list, so it asks first. Its slots' hidden numbers do not count
+     * (mods.js).
+     */
+    const fitsCaps = (source) => {
+        const counts = {}
+        const count = (state) => {
+            if (!state?.type) return
+            counts[state.type] = (counts[state.type] ?? 0) + 1
+            for (const input of Object.values(state.inputs ?? {})) count(input.block)
+            count(state.next?.block)
+        }
+        count(stateOf(source))
+        return workspace.isCapacityAvailable(counts)
+    }
+    /** Says a block is not put in because the caps are reached. */
+    const sayFull = () =>
+        showToast('info', 'No more of that block', 'Delete one from your program to use it again.', {
+            key: 'block-cap',
+        })
     const nameOf = (source) => source.name ?? blockName(source)
 
     /**
@@ -937,6 +963,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /** Puts a copy of a toolbox block on the canvas, at the press or on a block. */
     const place = (source, target) => {
+        if (!fitsCaps(source)) return sayFull()
         const state = stateOf(source)
         Blockly.Events.setGroup(true)
         try {
@@ -1018,6 +1045,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (down.button !== 0) {
             return
         }
+        // (a block past the caps stays on the wheel: its click says why)
+        if (!fitsCaps(source)) return
         down.preventDefault() // no text selection while dragging
         const onMove = (move) => {
             if (
@@ -1258,14 +1287,19 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 left = Math.min(Math.max(left, column.right - box.left + 8 + reach), box.width - reach)
             }
             // left of the drawers' tabs down the right (Cheatsheet, Code,
-            // Issues), where it would reach them
-            for (const Tab of document.querySelectorAll('.drawer-tab')) {
+            // Issues), where it would reach them; right of one down the
+            // left (a lesson's Task tab, on the canvas's left edge)
+            for (const Tab of (Canvas.closest('.proto-ide') ?? document).querySelectorAll('.drawer-tab')) {
                 const tab = Tab.getBoundingClientRect()
                 if (!tab.width || tab.left - box.left > box.width + reach) continue
                 const tabTop = tab.top - box.top
                 const tabBottom = tab.bottom - box.top
                 if (y + reach < tabTop || y - reach > tabBottom) continue
-                left = Math.min(left, tab.left - box.left - 8 - reach)
+                if (tab.left + tab.width / 2 - box.left < box.width / 2) {
+                    left = Math.min(Math.max(left, tab.right - box.left + 8 + reach), box.width - reach)
+                } else {
+                    left = Math.min(left, tab.left - box.left - 8 - reach)
+                }
             }
             // clear of the buttons in the corners too: below Add Block and
             // Devices, above Tidy Up and View, when it reaches across them
@@ -1559,6 +1593,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 Tile.style.setProperty('--delay', `${index * 18}ms`)
                 if (item.block) {
                     Tile.append(picture(item.block))
+                    // past the caps: greyed, as in the toolbox's block list
+                    Tile.classList.toggle('is-full', !fitsCaps(item.block))
                 } else {
                     Tile.classList.add('wheel-tile--action')
                     Tile.innerHTML = lucide(item.icon, big ? 24 : 14)
@@ -1983,6 +2019,7 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
 
     /** Puts a copy of a block (or a clipboard stack) in a slot. */
     const placeInSlot = (source, slot) => {
+        if (!fitsCaps(source)) return sayFull()
         Blockly.Events.setGroup(true)
         try {
             const block = Blockly.serialization.blocks.append(stateOf(source), workspace, {
@@ -2505,6 +2542,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 if (made) {
                     leaveUnselected()
                     pulse(made)
+                } else if (!fitsCaps(block)) {
+                    // (Blockly pastes nothing past the caps)
+                    sayFull()
                 }
             }),
         }
@@ -3428,6 +3468,8 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
                 Tile.setAttribute('aria-label', nameOf(item.block))
                 Tile.title = nameOf(item.block)
                 Tile.append(picture(item.block))
+                // past the caps: greyed, as in the toolbox's block list
+                Tile.classList.toggle('is-full', !fitsCaps(item.block))
                 // a clipboard stack: an x takes it off the clipboard
                 if (item.kept) {
                     const Remove = el('span', 'block-grid__remove', lucide('x', 14))

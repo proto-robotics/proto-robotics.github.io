@@ -292,3 +292,27 @@ describe('the free part of the canvas', () => {
         expect(cutAround(free, { left: 700, right: 800, top: 0, bottom: 10 })).toBe(free)
     })
 })
+
+describe('simplified: the simplified menu for one editor', () => {
+    test('the root has the class; the lesson toolbar stays; no toolbox; the categories down the left', async () => {
+        const { element } = await mount({ chrome: 'lesson', simplified: true })
+        expect(element.classList.contains('simplified')).toBe(true)
+        // (the page's body is left alone: only this editor has the menu)
+        expect(document.body.classList.contains('simplified')).toBe(false)
+        const items = [...element.querySelectorAll('tool-bar > *')]
+        expect(items.length).toBeGreaterThan(0)
+        expect(items.every((item) => item.classList.contains('keep-simplified'))).toBe(true)
+        expect(Blockly.getMainWorkspace().getToolbox().HtmlDiv.style.display).toBe('none')
+        const names = [...element.querySelectorAll('.canvas-categories .canvas-category')].map((button) => button.dataset.tab)
+        expect(names).toEqual(expect.arrayContaining(['Motor', 'Time']))
+    })
+
+    test('off unless asked, and never for a viewer', async () => {
+        const { element } = await mount({ chrome: 'lesson' })
+        expect(element.classList.contains('simplified')).toBe(false)
+        expect(Blockly.getMainWorkspace().getToolbox().HtmlDiv.style.display).not.toBe('none')
+        editor.destroy()
+        const viewer = await mount({ view: true, simplified: true })
+        expect(viewer.element.classList.contains('simplified')).toBe(false)
+    })
+})

@@ -46,6 +46,64 @@ false when there are no blocks).
 The read-only program pictures (`view: true`) keep the full chrome; it has
 no toolbar there anyway.
 
+## The simplified menu in a lesson
+
+One more option turns on the simplified menu (the full IDE's Simplified
+Menu switch) for one editor. PROTO Learn passes it for every editor that
+is not a picture, in `proto-lesson-engine/packages/code-tools/src/Editor.tsx`:
+
+```ts
+  simplified: !view,
+```
+
+and `IdeMountOptions` in `code-tools/src/ide.ts` has
+
+```ts
+  /** The simplified menu: no toolbox; categories down the left, a ring on every block and on the canvas. Older builds ignore it. */
+  simplified?: boolean
+```
+
+The option puts the class `simplified` on the editor's root element
+(`.proto-ide`), and only there: the page's body is left alone, so two
+editors on one page each keep their own menu, and a picture never has one.
+The menu's code (`mods/radialMenu.js`, `mods/notes.js`, `mods/toolbox.js`)
+looks for the class on an element the canvas is inside; the full IDE puts
+it on the body, so it works the same there.
+
+What the learner gets, with `chrome: 'lesson'`:
+
+- The toolbar is the lesson toolbar, whole: Send to Brain, Undo, Clear and
+  the blocks-left count.
+- No toolbox and no block list. The toolbox's categories are a column down
+  the canvas's left edge (Motor, Time, Flow..., then Clipboard and Note).
+  A tap on one opens a panel of its blocks beside the column; a tap on a
+  block there puts it on the canvas, and a drag takes it out to where it
+  is let go.
+- A tap on a block opens its ring: Add (Above, Below, Note), Copy (Copy,
+  Clipboard), Delete (Block and Stack when blocks hang under it), View
+  (Collapse, Inputs), Select, Turn Off and Help. The full lesson chrome
+  has no Disable or Note; with the menu, Turn Off and Note are back, in
+  the ring.
+- View, bottom right, is a ring of Tidy Up, Zoom In, Fit All, Zoom Out,
+  Minimap, Collapse All, Expand All and Delete All. The zoom buttons and
+  the trash are gone; a block dragged onto the category column is
+  deleted.
+- Devices stays bottom left.
+- A number opens the number pad, as without the menu, with one more key
+  across its top: Add Block, which puts a block in that slot instead of
+  the number.
+- The caps hold in the panels: a block the program has no room for
+  (`maxBlocks`, `maxInstances`) is greyed out, and a tap on it says "No
+  more of that block". The panels offer only the toolbox's blocks
+  (`toolbox`, `blocks`).
+- Send to Brain first checks the program as the Issues list does: an error
+  stops it ("Fix the errors first"), a warning asks first ("Send with
+  warnings?", Go Back or Send Anyway). The send event says `other` and
+  `cancelled` for these (README.md).
+
+The Python editor's simplified tools (`mods/lineSimplified.js`) still look
+for the class on the page's body: a lesson has no Python editor.
+
 ## What the lesson chrome is
 
 - Toolbar: Send to Brain first and largest (56px tall, the brand's dark

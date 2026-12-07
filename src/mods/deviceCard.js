@@ -76,7 +76,8 @@ export const deviceCard = (
             ? [field]
             : [...(field.querySelectorAll?.('select, input, button') ?? [])]
         for (const control of controls) {
-            if (control.tagName === 'BUTTON') {
+            // a dropdown is a button now (deviceCardParts.js select): read-only, it still shows its choice
+            if (control.tagName === 'BUTTON' && !control.classList.contains('device-dropdown')) {
                 control.hidden = !onChange
             } else {
                 control.disabled = !onChange

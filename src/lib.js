@@ -12,6 +12,7 @@
  *       chrome: 'lesson',           // a child's toolbar (or 'full')
  *       startScale: 1.1,
  *       fitOnLoad: true,
+ *       simplified: true,           // the simplified menu (docs/lesson-mount.md)
  *       onChange: ({ code, blockTypes, state }) => {},
  *   })
  *   editor.setTask({ goal, markdown, requiredBlocks, hints, projectName })
@@ -115,6 +116,14 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  *     free part of the canvas, 24px clear of the toolbox and its flyout,
  *     the pills and the tabs over the canvas (the host's own too), until
  *     the learner first touches the canvas. `fit()` does it on demand.
+ * @param {boolean} [options.simplified=false] The simplified menu, for this
+ *     editor (never for a viewer): no toolbox and no buttons on the canvas;
+ *     the block categories in a column down the left, each opening a panel
+ *     of its blocks; a tap on the canvas or on a block opens a ring of what
+ *     can be done there (Add Block, Delete, Copy, Help...); View (zoom and
+ *     fit) bottom right, and Devices bottom left. The toolbar is as
+ *     `chrome` makes it. The caps (`maxBlocks`, `maxInstances`) and the
+ *     toolbox (`toolbox`, `blocks`) hold in its panels as in the toolbox.
  * @param {(detail: {code: string, blockTypes: string[], state: object}) => void} [options.onChange]
  * @param {() => void} [options.onEscape] Escape pressed inside the editor.
  * @returns {Promise<{
@@ -156,6 +165,7 @@ export const mountEditor = async (
         chrome = 'full',
         startScale,
         fitOnLoad = false,
+        simplified = false,
         onChange,
         onEscape,
     } = {},
@@ -192,6 +202,7 @@ export const mountEditor = async (
             chrome: view ? 'full' : chrome,
             startScale,
             fitOnLoad,
+            simplified: simplified && !view,
             // the Devices pop-up lists the kinds this toolbox offers
             devicesPopUp: { kinds: toolboxDeviceKinds(set, { toolbox, blocks }) },
         },

@@ -404,9 +404,11 @@ export const linkNote = (workspace, note, block) => {
 
 /**
  * Whether notes are linked from their ring (the simplified menu,
- * radialMenu.js) instead of by dragging their bar or edge handle.
+ * radialMenu.js) instead of by dragging their bar or edge handle: the
+ * menu is on for the editor the workspace is in (the page's body has the
+ * class, or a library editor's root does).
  */
-const ringLinks = () => document.body.classList.contains('simplified')
+const ringLinks = (workspace) => Boolean(workspace.getParentSvg?.()?.closest('.simplified'))
 
 /** Whether a note points at a block. */
 export const noteLinked = (workspace, note) => linksOf(workspace).has(note.id)
@@ -652,7 +654,7 @@ export const startNotes = (workspace, onChange) => {
             return
         }
         // (the simplified menu links a note from its ring, radialMenu.js)
-        if (ringLinks()) {
+        if (ringLinks(workspace)) {
             hover = null
             handle.style.display = 'none'
             return
@@ -780,7 +782,7 @@ export const startNotes = (workspace, onChange) => {
     const bars = new Map()
     const grabBar = (event, note) => {
         // (a press on it moves the note, and a tap opens its ring)
-        if (event.button !== 0 || ringLinks()) return
+        if (event.button !== 0 || ringLinks(workspace)) return
         // (not the note's own drag, nor its ring)
         event.stopPropagation()
         event.preventDefault()
@@ -846,7 +848,7 @@ export const startNotes = (workspace, onChange) => {
                 root.querySelector('textarea')?.addEventListener('input', () => fitNote(note))
                 requestAnimationFrame(() => fitNote(note))
             }
-            bar.querySelector('title').textContent = ringLinks()
+            bar.querySelector('title').textContent = ringLinks(workspace)
                 ? 'Tap the note to link it to a block'
                 : 'Drag to a block to link this note'
             // just over the note's text box (under its resize corner)

@@ -2437,6 +2437,17 @@
         font-size: 12px;
     }
 
+    /* a read-only card (mountDeviceCard with no onChange): the choice shows, nothing opens */
+    .toolbox-device-fields .device-dropdown:disabled {
+        cursor: default;
+        background: color-mix(in srgb, var(--red) 22%, #fff);
+        opacity: 1;
+    }
+
+    .toolbox-device-fields .device-dropdown:disabled .device-dropdown__arrow {
+        display: none;
+    }
+
     /* its list: a bubble of the Motor blocks' colour under it, a pointer
        at the field, the choices as buttons, as the blocks' grid dropdowns */
     .device-dropdown__list {
@@ -2869,7 +2880,7 @@
        square keys. It lives in Blockly's drop-down layer, which in the
        library build sits on the host page's body, outside the editor's
        root and its colour variables, so its colours are written out. */
-    .box-number-pad {
+    .number-pad {
         --key: 64px;
         --gap: 8px;
         display: grid;
@@ -4725,6 +4736,14 @@
         transition: opacity 160ms ease, scale 160ms ease;
         opacity: 0;
         scale: 0.6;
+    }
+
+    /* a block past the editor's caps (radialMenu.js fitsCaps): greyed, as
+       in the toolbox's block list; a tap on it says why */
+    .block-grid .block-grid__tile.is-full,
+    .wheel-tile.is-full {
+        opacity: 0.4;
+        filter: grayscale(1);
     }
 
     .block-grid .block-grid__tile:hover,

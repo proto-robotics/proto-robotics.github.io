@@ -111,6 +111,12 @@ const confirmClear = () =>
  * or Note; 44px places to tap on every field; the toolbox's flyout folds
  * after a block is dragged out of it; and the Devices pop-up has a Done
  * button and asks before removing a device.
+ *
+ * With `simplified` (block mode, not a viewer), the root carries the
+ * `simplified` class, which turns on the simplified menu for this editor
+ * as the full IDE's switch does for its page: no toolbox and no buttons on
+ * the canvas; the categories down the left, a ring on every block, View
+ * and Devices (mods/radialMenu.js). The toolbar stays as it is.
  * @param {object} toolbox Blockly toolbox configuration (already narrowed).
  * @param {object} options Parsed editor parameters (readEditorParams).
  * @param {object} host
@@ -144,10 +150,17 @@ export const createEmbedEditor = async (
         startScale,
         fitOnLoad = false,
         devicesPopUp = {},
+        simplified = false,
     } = {},
     { root, onChange = () => {}, onEscape = () => {} },
 ) => {
     const lesson = chrome === 'lesson'
+    // the simplified menu, for this editor only (its mods look for the
+    // class on an element the canvas is in); on before the workspace is
+    // built, so it starts with the toolbox hidden
+    if (simplified && !view && mode === 'block') {
+        root.classList.add('simplified')
+    }
     const taskPanel = buildTaskPanel({ maxBlocks })
 
     /**
@@ -351,6 +364,17 @@ export const createEmbedEditor = async (
               ),
               ClearButton,
           )
+
+    // the simplified menu hides a toolbar's buttons but those marked to stay
+    // (styles.css): the lesson toolbar stays whole, the full one keeps Send
+    // to Brain, Export and Import, as the full IDE's bar does
+    if (root.classList.contains('simplified')) {
+        for (const Item of Toolbar.children) {
+            if (lesson || Item === BrainButton || /^(Export|Import)$/.test(Item.textContent)) {
+                Item.classList.add('keep-simplified')
+            }
+        }
+    }
 
     // ---- the host's controls -----------------------------------------------
 
