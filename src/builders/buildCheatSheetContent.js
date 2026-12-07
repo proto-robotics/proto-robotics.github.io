@@ -5,7 +5,7 @@
 
 import { hr, on, tag } from 'ellipsi'
 
-import { blockSet } from '../libraries/engine'
+import { blockSet, categoryLooks } from '../libraries/engine'
 import { deviceKinds } from '../helpers/devicesHelper'
 import { copyWorkspaceStateToClipboard } from '../helpers/blockClipboardHelper'
 import { animateScrollTo } from '../helpers/scrollHelper'
@@ -48,7 +48,11 @@ function buildBlockElementNumberLookup() {
             nextElementNumber++
         }
 
-        nextElementNumber += section.examples?.length ?? 0
+        // an example by its name too (a device kind's help opens one)
+        for (const example of section.examples ?? []) {
+            if (example.name && !(example.name in lookup)) lookup[example.name] = nextElementNumber
+            nextElementNumber++
+        }
     }
 
     return lookup
@@ -192,7 +196,10 @@ function buildExampleItem(example, settings, elementNumber) {
     // that set them up. Copy takes the blocks; the devices are set up in
     // the Devices pop-up.
     item.append(
-        tag('p', example.preamble),
+        // (a blank line in it starts a new paragraph)
+        ...String(example.preamble ?? '')
+            .split('\n\n')
+            .map((paragraph) => tag('p', paragraph)),
         createCheatSheetPreview(example.workspace, settings),
         ...(settings.showCopy ? [buildCopyButton(example.workspace)] : []),
     )
@@ -572,7 +579,7 @@ function watchActiveSection(content, sectionTabs) {
  * @returns {HTMLElement} Section-tab container.
  */
 function buildSectionTabs(content) {
-    return tag(
+    const Tabs = tag(
         'cheatsheet-section-tabs',
         ...blockSet().cheatsheet.map((section, index) =>
             tag(
@@ -582,11 +589,60 @@ function buildSectionTabs(content) {
                     'data-section-index': String(index),
                     style: `--cheatsheet-section-color: ${section.color}`,
                 },
-                section.name,
-                on('click', () => scrollToCheatSheetSection(content, index)),
+                ...(categoryLooks[section.name]?.icon
+                    ? [tag('img', { src: categoryLooks[section.name].icon, alt: '', draggable: 'false' })]
+                    : []),
+                tag('span', section.name),
+                on('click', () => {
+                    // the end of a swipe is no click
+                    if (swiped) {
+                        swiped = false
+                        return
+                    }
+                    scrollToCheatSheetSection(content, index)
+                }),
             ),
         ),
     )
+
+    // A swipe along the tabs goes to each section the pointer passes over
+    // (as the editor's categories do); a tap works as before.
+    let swipe = null
+    let swiped = false
+    const tabAt = (event) =>
+        document
+            .elementFromPoint(event.clientX, event.clientY)
+            ?.closest?.('cheatsheet-section-tabs [data-section-index]')
+    Tabs.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return
+        // (no dragging the icon picture off, which would end the swipe)
+        event.preventDefault()
+        swiped = false
+        swipe = { x: event.clientX, y: event.clientY, id: event.pointerId, at: null }
+    })
+    Tabs.addEventListener('pointermove', (event) => {
+        if (!swipe || event.pointerId !== swipe.id) return
+        if (!swiped) {
+            if (Math.hypot(event.clientX - swipe.x, event.clientY - swipe.y) < 8) return
+            swiped = true
+            Tabs.setPointerCapture?.(event.pointerId)
+        }
+        const Tab = tabAt(event)
+        if (Tab && Tab !== swipe.at && Tabs.contains(Tab)) {
+            swipe.at = Tab
+            scrollToCheatSheetSection(content, Number(Tab.dataset.sectionIndex))
+        }
+    })
+    const end = (event) => {
+        if (!swipe || event.pointerId !== swipe.id) return
+        swipe = null
+        Tabs.releasePointerCapture?.(event.pointerId)
+        // (a swipe's own click, if the browser sends one, is skipped above)
+        if (swiped) setTimeout(() => (swiped = false), 0)
+    }
+    Tabs.addEventListener('pointerup', end)
+    Tabs.addEventListener('pointercancel', end)
+    return Tabs
 }
 
 /**
@@ -598,6 +654,9 @@ function buildSectionTabs(content) {
  * @param {(content: HTMLElement) => void} [options.onRendered] Render callback.
  * @param {boolean} [options.showPrint=true] Shows the print control.
  * @param {boolean} [options.showOpenFullCheatSheet=false] Shows the full-page link.
+ * @param {boolean} [options.tabsAside=false] Puts the section tabs in a
+ *     column of their own, beside the controls and sections (the drawer),
+ *     in place of a row in the controls.
  * @returns {HTMLElement} The cheatsheet content root.
  */
 export function buildCheatSheetContent({
@@ -607,6 +666,7 @@ export function buildCheatSheetContent({
     onRendered = () => {},
     showPrint = true,
     showOpenFullCheatSheet = false,
+    tabsAside = false,
 } = {}) {
     const contentRoot = tag('cheatsheet-content')
     let displayMode = mode
@@ -657,7 +717,7 @@ export function buildCheatSheetContent({
 
         if (showControls) {
             const sectionTabs = buildSectionTabs(contentRoot)
-            const controlOptions = { sectionTabs }
+            const controlOptions = tabsAside ? {} : { sectionTabs }
 
             if (showPrint) {
                 controlOptions.onPrint = () => printCheatSheet(displayMode)
@@ -668,7 +728,9 @@ export function buildCheatSheetContent({
                 }
             }
 
+            contentRoot.dataset.tabsAside = String(tabsAside)
             contentRoot.replaceChildren(
+                ...(tabsAside ? [sectionTabs] : []),
                 buildCheatSheetControls(
                     displayMode,
                     (newMode) => {

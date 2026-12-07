@@ -332,3 +332,99 @@ export const createMosaic = ({
 
     return svg
 }
+
+/* ---------- pictures for panels ---------- */
+
+/**
+ * A mosaic as a CSS picture (`url(...)`), faint: a band along a panel's top.
+ * @returns {string}
+ */
+const mosaicPicture = ({ side, anchor = 'top', seed, palette, cols, rows, opacity = 0.28 }) => {
+    const band = createMosaic({ side, anchor, seed, palette, rows, minCols: cols, maxCols: cols, widthFraction: 0 })
+    const width = Number(band.getAttribute('width'))
+    const height = Number(band.getAttribute('height'))
+    const svg = `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" opacity="${opacity}">${band.innerHTML}</svg>`
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+}
+
+/**
+ * Puts the panels' mosaic pictures on the page as CSS variables, once:
+ * --mosaic-warm and --mosaic-cool, bands for a panel's top corners, as
+ * the top bar's (the Devices dialog). styles.css lays them out and fades
+ * them to white.
+ */
+export const setMosaicPictures = () => {
+    const root = document.documentElement
+    if (root.style.getPropertyValue('--mosaic-warm')) return
+    const warm = { side: 'left', seed: 77, palette: WARM_PALETTE }
+    const cool = { side: 'right', seed: 42, palette: COOL_PALETTE }
+    root.style.setProperty('--mosaic-warm', mosaicPicture({ ...warm, cols: 14, rows: 4 }))
+    root.style.setProperty('--mosaic-cool', mosaicPicture({ ...cool, cols: 12, rows: 4 }))
+}
+
+/* ---------- a mosaic in one colour ---------- */
+
+/** `#rrggbb` as [hue 0-360, saturation 0-1, lightness 0-1]. */
+const toHsl = (hex) => {
+    const value = parseInt(hex.replace('#', '').slice(0, 6), 16)
+    const r = ((value >> 16) & 255) / 255
+    const g = ((value >> 8) & 255) / 255
+    const b = (value & 255) / 255
+    const max = Math.max(r, g, b)
+    const min = Math.min(r, g, b)
+    const l = (max + min) / 2
+    if (max === min) return [0, 0, l]
+    const d = max - min
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+    return [h * 60, s, l]
+}
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
+
+/**
+ * Shades of one colour, each a little off it at random (hue, strength and
+ * lightness), so a mosaic in them reads as that colour, not flat.
+ * @param {string} colour `#rrggbb`.
+ * @returns {{colors: string[], weights: number[]}} A palette.
+ */
+export const shadesOf = (colour, count = 9) => {
+    const [h, s, l] = toHsl(colour)
+    const colors = []
+    for (let i = 0; i < count; i++) {
+        const hue = (h + (hash(91, i, 1, 0) - 0.5) * 26 + 360) % 360
+        const strength = clamp(s + (hash(91, i, 2, 0) - 0.5) * 0.3, 0.15, 1)
+        const light = clamp(l + (hash(91, i, 3, 0) - 0.5) * 0.3, 0.25, 0.85)
+        colors.push(`hsl(${hue.toFixed(0)} ${(strength * 100).toFixed(0)}% ${(light * 100).toFixed(0)}%)`)
+    }
+    return { colors, weights: colors.map(() => 1) }
+}
+
+const pictureCache = new Map()
+
+/**
+ * The mosaics for a panel's corners in shades of one colour (the block
+ * panel's, in its category's): a band in the top left, and a smaller,
+ * fainter one in the bottom right, as CSS `url(...)` values, made once per
+ * colour. Faint: the blocks in front are the same colour.
+ * @param {string} colour `#rrggbb`.
+ * @returns {{topLeft: string, bottomRight: string}}
+ */
+export const cornerMosaicsIn = (colour) => {
+    if (!pictureCache.has(colour)) {
+        const palette = shadesOf(colour)
+        pictureCache.set(colour, {
+            topLeft: mosaicPicture({ side: 'left', seed: 77, palette, cols: 14, rows: 4, opacity: 0.16 }),
+            bottomRight: mosaicPicture({
+                side: 'right',
+                anchor: 'bottom',
+                seed: 42,
+                palette,
+                cols: 8,
+                rows: 3,
+                opacity: 0.12,
+            }),
+        })
+    }
+    return pictureCache.get(colour)
+}

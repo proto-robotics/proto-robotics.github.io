@@ -213,6 +213,8 @@ export const createEmbedEditor = async (
         () =>
             buildCheatSheetContent({
                 showPrint: false,
+                // the category tabs down the drawer's left edge
+                tabsAside: true,
                 showOpenFullCheatSheet: false,
             }),
         {
@@ -272,6 +274,8 @@ export const createEmbedEditor = async (
               getProjectFiles: (projectName) =>
                   editor.getProjectFiles(projectName),
               getBlockers: () => editor.getSendBlockers?.() ?? [],
+              getIssues: () => editor.getSendIssues?.() ?? [],
+              openIssues: () => editor.openIssues?.(),
               caption: lesson,
           })
         : null

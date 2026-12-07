@@ -233,7 +233,7 @@ describe('the Devices pop-up', () => {
         const rows = [...dialog.querySelectorAll('.devices-row-name')].map((row) => row.textContent)
         expect(rows).toEqual(['drive motors'])
         expect(dialog.querySelector('.toolbox-devices-empty').textContent).toBe(
-            'Devices are set up at the top of your program, so your blocks can use them by name.',
+            'Devices are set up at the start of your program, so your blocks can use them by name.',
         )
         const done = dialog.querySelector('button.devices-done')
         expect(done.textContent).toBe('Done')
@@ -270,10 +270,10 @@ describe('the Devices pop-up', () => {
         expect(dialog.querySelectorAll('.toolbox-device').length).toBe(0)
     })
 
-    test('full: the x beside the name removes at once, and there is no Done', async () => {
+    test('full: the x at the end of the card removes at once, and there is no Done', async () => {
         const dialog = await openDevices({})
         expect(dialog.querySelector('button.devices-done')).toBeNull()
-        const remove = dialog.querySelector('.toolbox-device-head > .toolbox-device-remove')
+        const remove = dialog.querySelector('.toolbox-device-fields > .toolbox-device-remove')
         remove.click()
         await wait()
         expect(dialog.querySelectorAll('.toolbox-device').length).toBe(0)

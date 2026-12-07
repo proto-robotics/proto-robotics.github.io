@@ -69,6 +69,58 @@
         font: inherit;
         color: var(--text);
     }
+
+    /* a panel with the top bar's mosaics in its top corners, faint, fading
+       to white downward as the bar's do (mosaicHelper.js) */
+    dialog.popup-dialog.devices-dialog {
+        --panel-mosaic:
+            linear-gradient(180deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.55) 45px, #fff 85px),
+            /* (each in its own half, smaller on a narrow panel) */
+            var(--mosaic-warm, none) left top / min(280px, 50%) auto no-repeat,
+            var(--mosaic-cool, none) right top / min(240px, 50%) auto no-repeat,
+            #fff;
+    }
+
+    /* the controls: their words are labels, not text to select (a press,
+       a drag or a double click on them never highlights them) */
+    button,
+    [role='button'],
+    label,
+    tool-bar,
+    nav.site-nav,
+    .drawer-tab,
+    .ring-wheel,
+    .radial-menu,
+    .wheel,
+    .wheel-menu,
+    .block-grid,
+    .canvas-categories,
+    .canvas-corner-buttons,
+    .canvas-ring-button,
+    .canvas-view-button,
+    .select-bar,
+    .hold-ring,
+    .toast-stack,
+    .blockly-minimap,
+    .categoryBubble,
+    .devices-dialog-title,
+    .devices-row-head,
+    .toolbox-device-head,
+    .note-tile__bar,
+    cheatsheet-controls,
+    cheatsheet-section-tabs {
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    /* what is typed or read in them still is */
+    input,
+    textarea,
+    [contenteditable='true'],
+    .toast-detail {
+        -webkit-user-select: text;
+        user-select: text;
+    }
 }
 
 @layer elements {
@@ -131,16 +183,20 @@
         pointer-events: none;
     }
 
-    button:hover,
-    .nav-btn:hover {
-        transform: translateY(-3px);
-        text-decoration: none;
-    }
+    /* the lift on hover only with a mouse: a tapped button on a touch
+       screen would stay lifted */
+    @media (hover: hover) {
+        button:hover,
+        .nav-btn:hover {
+            transform: translateY(-3px);
+            text-decoration: none;
+        }
 
-    button:hover::before,
-    .nav-btn:hover::before {
-        opacity: 1;
-        transform: translateY(3px); /* cancels the lift: stays on the ground */
+        button:hover::before,
+        .nav-btn:hover::before {
+            opacity: 1;
+            transform: translateY(3px); /* cancels the lift: stays on the ground */
+        }
     }
 
     button:active,
@@ -264,6 +320,11 @@
     }
 
     /* ---------- popup ---------- */
+    /* (holding the focus itself on a touch screen: no ring round it) */
+    dialog.popup-dialog:focus {
+        outline: none;
+    }
+
     dialog.popup-dialog {
         width: fit-content;
         height: fit-content;
@@ -721,6 +782,154 @@
         height: 100%;
     }
 
+    /* ---- the simplified menu's tools (mods/lineSimplified.js): all of
+       it only with the menu on ---- */
+
+    /* the code clear of the category column; its size from View */
+    body.simplified line-editor > div#line-editor-canvas.cm-editor {
+        margin-left: 104px;
+        width: calc(100% - 104px);
+        height: 100%;
+    }
+
+    body.simplified line-editor .cm-content,
+    body.simplified line-editor .cm-gutters {
+        font-size: var(--code-size, 18.67px);
+    }
+
+    /* each line its category's colour down its left edge, and inside a
+       loop or an if, a guide down each step in, as a C-block's mouth */
+    body.simplified line-editor .proto-code-line {
+        box-shadow: inset 4px 0 0 var(--line-colour, transparent);
+        background-image: repeating-linear-gradient(
+            to right,
+            color-mix(in srgb, #f8bf41 55%, transparent) 0 2px,
+            transparent 2px 4ch
+        );
+        background-size: calc(var(--depth, 0) * 4ch) 100%;
+        background-repeat: no-repeat;
+        background-position: 6px 0;
+    }
+
+    /* a line's number takes a tap (its ring) */
+    body.simplified line-editor .cm-lineNumbers .cm-gutterElement {
+        cursor: pointer;
+        min-width: 32px;
+    }
+
+    /* a problem marked with the blocks' warning sign */
+    body.simplified line-editor .cm-lint-marker-error,
+    body.simplified line-editor .cm-lint-marker-warning {
+        width: 1.1em;
+        height: 1.1em;
+        cursor: pointer;
+        background: no-repeat center / contain
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5 1.5 21h21z' fill='%238b5cf6' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M12 9v5' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='17.3' r='1.4' fill='%23fff'/%3E%3C/svg%3E");
+        content: '';
+    }
+
+    body.simplified line-editor .cm-lint-marker-error svg,
+    body.simplified line-editor .cm-lint-marker-warning svg {
+        display: none;
+    }
+
+    /* the completion list: rows for a finger */
+    body.simplified .cm-tooltip-autocomplete > ul > li {
+        min-height: 40px;
+        display: flex;
+        align-items: center;
+        padding: 4px 12px !important;
+        font-size: 17px;
+    }
+
+    /* the panel of ready lines: code in the tiles */
+    .line-panel__tile code {
+        display: block;
+        max-width: 420px;
+        padding: 6px 8px;
+        border-left: 4px solid var(--colour);
+        color: var(--text);
+        font: 15px / 1.35 'Source Code Pro', ui-monospace, monospace;
+        text-align: left;
+        white-space: pre;
+    }
+
+    /* an empty program's hint */
+    .line-hint {
+        display: none;
+    }
+
+    body.simplified .line-hint:not([hidden]) {
+        position: absolute;
+        top: 150px;
+        left: 150px;
+        display: block;
+        color: var(--text-faint);
+        font-size: 20px;
+        font-weight: 600;
+        pointer-events: none;
+    }
+
+    /* a number being changed with the number pad: a box over it */
+    .line-number-box {
+        position: absolute;
+        z-index: 60;
+        padding: 2px 6px;
+        border: 2px solid #34b27d;
+        border-radius: 6px;
+        background: #fff;
+        font: var(--code-size, 18.67px) 'Source Code Pro', ui-monospace, monospace;
+        caret-color: transparent;
+        outline: none;
+    }
+
+    /* the key bar on top of the keyboard (a touch screen) */
+    .code-keys {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1200;
+        display: none;
+        gap: 6px;
+        padding: 6px 8px;
+        overflow-x: auto;
+        background: #eef0f3;
+        box-shadow: 0 -1px 0 var(--gray-brand);
+        touch-action: pan-x;
+    }
+
+    body.simplified .code-keys.is-shown {
+        display: flex;
+    }
+
+    .code-keys .code-keys__key {
+        flex: 1 0 44px;
+        height: 44px;
+        min-height: 0;
+        padding: 0 8px;
+        border: none;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 2px 0 var(--gray-brand);
+        color: var(--text);
+        font: 700 20px 'Source Code Pro', ui-monospace, monospace;
+    }
+
+    .code-keys .code-keys__key::before {
+        content: none;
+    }
+
+    .code-keys .code-keys__key--wide {
+        flex-basis: 84px;
+        font-size: 16px;
+    }
+
+    .code-keys .code-keys__key:active {
+        transform: translateY(1px);
+        box-shadow: none;
+    }
+
     issues-drawer {
         --drawer-width: min(360px, calc(100vw - 56px));
 
@@ -956,6 +1165,41 @@
         text-decoration: underline;
     }
 
+    /* its words, then a round arrow button at the end: go to it */
+    button.verify-issue-link {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .verify-issue__text {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .verify-issue__go {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid currentColor;
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.2);
+        transition: translate 80ms ease, box-shadow 80ms ease;
+    }
+
+    .verify-issue__go svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    button.verify-issue-link:active .verify-issue__go {
+        translate: 0 2px;
+        box-shadow: none;
+    }
+
     /* The code drawer, with the generated Python. It sits in the editor's
        layout and opens by growing from zero width, so the canvas shrinks to
        make room (buildBlockMode.js resizes Blockly as it does) and the bar
@@ -977,6 +1221,24 @@
     code-drawer.drawer.open {
         right: auto;
         width: var(--drawer-width);
+    }
+
+    /* a block shown from an issue (buildBlockMode.js showBlock): a gold
+       glow that comes and goes twice, then is gone */
+    .proto-found {
+        animation: found-glow 800ms ease-in-out 2;
+    }
+
+    @keyframes found-glow {
+        50% {
+            filter: drop-shadow(0 0 4px #f59f00) drop-shadow(0 0 10px rgba(245, 159, 0, 0.8));
+        }
+    }
+
+    /* a block's lines, from View > Code on its ring (codeMirrorHelper.js) */
+    #code-preview .cm-marked-line {
+        background: rgba(250, 176, 5, 0.28);
+        box-shadow: inset 4px 0 0 #f59f00;
     }
 
     #code-drawer-tab {
@@ -1169,8 +1431,10 @@
         flex-direction: column;
         gap: 2px;
         width: calc(var(--toolbox-width, 66px) - 12px);
-        min-width: 54px;
-        padding: 7px 4px 8px;
+        /* (never narrower than its words: with the simplified menu there
+           is no toolbox to take its width from) */
+        min-width: max-content;
+        padding: 7px 8px 8px;
         border: 1px solid var(--line-strong);
         border-radius: 12px;
         background: #fff;
@@ -1321,9 +1585,26 @@
     /* a note's link to a block: a line from a snap point on the note's
        edge to the block's nearest edge, with a dot at each end */
     .protoNoteLink {
+        fill: none;
         stroke: #4e4e4e;
         stroke-width: 2;
         stroke-linecap: round;
+    }
+
+    /* over the blocks (to a block inside another): a white outline */
+    .protoNoteLinkHalo {
+        fill: none;
+        stroke: #fff;
+        stroke-width: 6;
+        stroke-linecap: round;
+    }
+
+    .protoNoteEndHalo {
+        fill: #fff;
+    }
+
+    .protoNoteLinks--over {
+        pointer-events: none;
     }
 
     .protoNoteDraft {
@@ -1335,6 +1616,66 @@
     }
 
     /* the handle on a note's edge, at the snap point nearest the pointer */
+    /* a bar down a note's left side: grab it to link the note to a block
+       (notes.js sizes it, and moves the note's words right of it) */
+    /* a note fits its words (notes.js): no corner to drag it bigger,
+       and its box never scrolls */
+    .blocklyComment .blocklyResizeHandle {
+        display: none;
+    }
+
+    .blocklyComment textarea {
+        overflow: hidden;
+        resize: none;
+    }
+
+    .protoNoteBar {
+        cursor: grab;
+        touch-action: none;
+    }
+
+    .protoNoteBar__back {
+        fill: #e2b32b;
+    }
+
+    .protoNoteBar:hover .protoNoteBar__back {
+        fill: #c99a16;
+    }
+
+    /* the link handle on it, as the one dragged to a block (white, the
+       link line's blue), breathing a little to say it can be pulled */
+    .protoNoteBar__dot {
+        fill: #fff;
+        stroke: #6395cf;
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: note-bar-breathe 1.4s ease-in-out infinite alternate;
+    }
+
+    .protoNoteBar:hover .protoNoteBar__dot {
+        animation: none;
+        scale: 1.15;
+    }
+
+    @keyframes note-bar-breathe {
+        to {
+            scale: 1.12;
+        }
+    }
+
+    .protoNoteBar__icon {
+        fill: none;
+        stroke: #6395cf;
+        stroke-width: 3;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        pointer-events: none;
+    }
+
+    .protoNoteBar__grip {
+        fill: rgba(255, 255, 255, 0.75);
+    }
+
     .protoNoteHandle {
         fill: #fff;
         stroke: #6395cf;
@@ -1348,9 +1689,237 @@
         stroke-width: 3px !important;
     }
 
+    /* in the simplified menu a note's words take no press until Edit
+       Text on its ring (radialMenu.js): a press there moves the note, a
+       tap opens the ring */
+    body.simplified .blocklyComment:not(.protoNoteEditing) textarea {
+        pointer-events: none;
+        user-select: none;
+    }
+
+    /* a block's warning sign, as a round button (mods.js signButtons): a
+       white ring and a shadow under it, a white triangle with a dark mark,
+       and its colour fading slowly between two (one fade every 2.4 s:
+       far slower than the 3 a second that can bring on a seizure, and
+       smooth, never a flash); still where motion is to be kept down */
+    .blocklyWarningIcon {
+        cursor: pointer;
+    }
+
+    .blocklyWarningIcon .protoSignShadow {
+        fill: rgba(0, 0, 0, 0.3);
+    }
+
+    .blocklyWarningIcon .protoSignBack {
+        fill: #f59f00;
+        stroke: #fff;
+        stroke-width: 2.5px;
+    }
+
+    .blocklyWarningIcon .protoSign .blocklyIconShape {
+        fill: #fff !important;
+        stroke: none !important;
+    }
+
+    .blocklyWarningIcon .protoSign .blocklyIconSymbol {
+        fill: #21242c !important;
+    }
+
+    .protoHasError > .blocklyWarningIcon .protoSignBack {
+        animation: sign-error 2.4s ease-in-out infinite alternate;
+    }
+
+    .protoHasWarning > .blocklyWarningIcon .protoSignBack {
+        animation: sign-warning 2.4s ease-in-out infinite alternate;
+    }
+
+    @keyframes sign-error {
+        from {
+            fill: #e03131;
+        }
+        to {
+            fill: #fab005;
+        }
+    }
+
+    @keyframes sign-warning {
+        from {
+            fill: #f59f00;
+        }
+        to {
+            fill: #ffe066;
+        }
+    }
+
+    /* an error's sign also sends out a ring, slowly, so it is seen first */
+    .blocklyWarningIcon .protoSignHalo {
+        display: none;
+    }
+
+    .protoHasError > .blocklyWarningIcon .protoSignHalo {
+        display: block;
+        fill: none;
+        stroke: #e03131;
+        stroke-width: 3px;
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: sign-halo 2.4s ease-out infinite;
+    }
+
+    @keyframes sign-halo {
+        from {
+            transform: scale(1);
+            opacity: 0.8;
+        }
+        to {
+            transform: scale(1.9);
+            opacity: 0;
+        }
+    }
+
+    /* the same sign on the Issues tab and Send to Brain (issueSignHelper.js) */
+    .issue-sign {
+        display: inline-block;
+        flex: none;
+        width: 26px;
+        height: 26px;
+        line-height: 0;
+        filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3));
+    }
+
+    .issue-sign[hidden] {
+        display: none;
+    }
+
+    .issue-sign svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+    }
+
+    .issue-sign__back {
+        stroke: #fff;
+        stroke-width: 2.5px;
+    }
+
+    .issue-sign__shape {
+        fill: #fff;
+    }
+
+    .issue-sign__mark {
+        fill: #21242c;
+    }
+
+    .issue-sign[data-severity='error'] .issue-sign__back {
+        animation: sign-error 2.4s ease-in-out infinite alternate;
+    }
+
+    .issue-sign[data-severity='warning'] .issue-sign__back {
+        animation: sign-warning 2.4s ease-in-out infinite alternate;
+    }
+
+    /* on the tab, upright, over its name: the tab lines them up down its
+       length (its writing runs top to bottom, so a row is a column here)
+       and grows to hold both */
+    #issues-drawer-tab {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 0 18px;
+    }
+
+    #issues-drawer-tab .issue-sign {
+        display: block;
+        writing-mode: horizontal-tb;
+        margin: 0;
+        width: 28px;
+        height: 28px;
+    }
+
+    #issues-drawer-tab .issue-sign[hidden] {
+        display: none;
+    }
+
+    /* the tab fades with it while it is shut (open, it is the brand red) */
+    issues-drawer[data-status='error']:not(.open) #issues-drawer-tab {
+        animation: tab-error 2.4s ease-in-out infinite alternate;
+        color: #fff;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    issues-drawer[data-status='warning']:not(.open) #issues-drawer-tab {
+        animation: tab-warning 2.4s ease-in-out infinite alternate;
+    }
+
+    @keyframes tab-error {
+        from {
+            background: #e03131;
+        }
+        to {
+            background: #f08c00;
+        }
+    }
+
+    @keyframes tab-warning {
+        from {
+            background: #fab005;
+        }
+        to {
+            background: #ffe066;
+        }
+    }
+
+    /* Send to Brain: the sign before its name */
+    #brain-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    #brain-button[hidden] {
+        display: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .protoHasError > .blocklyWarningIcon .protoSignHalo,
+        .issue-sign .issue-sign__back,
+        issues-drawer:not(.open) #issues-drawer-tab {
+            animation: none !important;
+        }
+
+        .issue-sign[data-severity='error'] .issue-sign__back {
+            fill: #e03131;
+        }
+
+        .issue-sign[data-severity='warning'] .issue-sign__back {
+            fill: #f59f00;
+        }
+
+        .protoHasError > .blocklyWarningIcon .protoSignBack {
+            animation: none;
+            fill: #e03131;
+        }
+
+        .protoHasWarning > .blocklyWarningIcon .protoSignBack {
+            animation: none;
+            fill: #f59f00;
+        }
+    }
+
+    /* a note waiting for the tap on the block it is to be linked to */
+    .protoNoteLinking .blocklyCommentHighlight {
+        stroke: #6395cf;
+        stroke-width: 4px;
+        stroke-dasharray: 8 5;
+    }
+
     /* wide enough for a few cards side by side */
     dialog.popup-dialog.devices-dialog {
         max-width: min(900px, calc(100vw - 32px));
+        /* (it scrolls; the mosaics stay at its top, with the title) */
+        background: var(--panel-mosaic);
+        background-attachment: local;
     }
 
     .devices-dialog .popup-content {
@@ -1393,6 +1962,33 @@
         text-transform: capitalize;
     }
 
+    /* Help, under a kind's name: what it is and how to set one up, in the
+       cheatsheet */
+    button.devices-row-help {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 34px;
+        margin-top: 4px;
+        padding: 4px 12px 4px 6px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    button.devices-row-help::before {
+        content: none;
+    }
+
+    button.devices-row-help img {
+        width: 22px;
+        height: 22px;
+        padding: 3px;
+        box-sizing: border-box;
+        border-radius: 50%;
+        background: var(--red);
+    }
+
     /* the cards fill left to right, then wrap into a grid */
     .devices-row-box {
         display: grid;
@@ -1432,6 +2028,58 @@
     .devices-add-plus {
         font-size: 26px;
         line-height: 1;
+    }
+
+    /* the pop-up's title, then Undo and Redo of its changes and a word
+       that they save as they are made */
+    .devices-dialog-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 16px;
+        margin: 0 0 10px;
+        padding-right: 40px;
+    }
+
+    .devices-dialog-head .devices-dialog-title {
+        margin: 0;
+    }
+
+    .devices-history {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    button.devices-history-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        padding: 4px 14px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    button.devices-history-button::before {
+        content: none;
+    }
+
+    button.devices-history-button:disabled {
+        opacity: 0.4;
+    }
+
+    .devices-history-symbol {
+        font-size: 18px;
+        line-height: 1;
+    }
+
+    .devices-saved {
+        color: var(--text-muted);
+        font-size: 13px;
+        font-weight: 600;
     }
 
     .devices-dialog-title {
@@ -1553,12 +2201,81 @@
         font-weight: 700;
     }
 
+    /* Send to Brain's list of the program's errors or warnings */
+    .send-issues {
+        margin: 8px 0;
+        padding-left: 20px;
+        max-width: 520px;
+    }
+
+    .send-issues li {
+        margin: 6px 0;
+    }
+
+    /* a pop-up's title with the warning sign before it */
+    .send-issues-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .send-issues-title .issue-sign {
+        width: 34px;
+        height: 34px;
+    }
+
+    /* an issue that goes to its block: a whole-row button, plainly one */
+    button.send-issue {
+        display: block;
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 40px 10px 12px;
+        border: 2px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        position: relative;
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.15);
+    }
+
+    button.send-issue::after {
+        content: '›';
+        position: absolute;
+        right: 14px;
+        top: 50%;
+        translate: 0 -52%;
+        font-size: 26px;
+        font-weight: 700;
+        color: var(--red);
+    }
+
+    button.send-issue:active {
+        translate: 0 1px;
+        box-shadow: none;
+    }
+
+    .send-issues:has(button.send-issue) {
+        list-style: none;
+        padding-left: 0;
+    }
+
     /* Try Again, the one button */
     .brain-missing-buttons {
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
         margin-top: 12px;
+    }
+
+    /* Delete All's own button, in its are-you-sure pop-up: delete red */
+    button.delete-all-confirm {
+        background: #e03131;
+        border-color: #b02525;
+        color: #fff;
     }
 
     div.popup-content > p.brain-foot {
@@ -1654,11 +2371,27 @@
         font-weight: 600;
     }
 
+    /* remove: a round X at the end of the card's line, bottom right (where
+       its help button was; help is now the kind's, under its name) */
     .toolbox-device-remove {
         flex: none;
-        padding: 0 9px;
-        font-size: 15px;
-        line-height: 1.5;
+        align-self: center;
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        min-height: 0;
+        margin-left: auto;
+        padding: 0 0 2px;
+        border-radius: 50%;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1;
+    }
+
+    .toolbox-device-remove::before {
+        content: none;
     }
 
     .toolbox-device-fields {
@@ -1669,19 +2402,109 @@
         margin-top: 6px;
     }
 
-    .toolbox-device-fields select {
-        font: inherit;
-        font-weight: 600;
-        padding: 2px 6px;
-        border: 1px solid var(--line-strong);
+    /* a choice, drawn as the blocks' dropdown fields: a pale pill of the
+       Motor blocks' colour, its choice in bold, a small arrow
+       (deviceCardParts.js select) */
+    .toolbox-device-fields .device-dropdown {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 0;
+        padding: 3px 8px 3px 10px;
+        border: none;
         border-radius: 8px;
-        background: #fff;
+        background: color-mix(in srgb, var(--red) 22%, #fff);
+        box-shadow: none;
         color: var(--text);
+        font: inherit;
+        font-weight: 700;
+        line-height: 1.4;
+        transition: background 0.15s ease;
+    }
+
+    .toolbox-device-fields .device-dropdown::before {
+        content: none;
+    }
+
+    .toolbox-device-fields .device-dropdown:hover,
+    .toolbox-device-fields .device-dropdown[aria-expanded='true'] {
+        transform: none;
+        background: color-mix(in srgb, var(--red) 34%, #fff);
+    }
+
+    .device-dropdown__arrow {
+        color: var(--red-dark);
+        font-size: 12px;
+    }
+
+    /* its list: a bubble of the Motor blocks' colour under it, a pointer
+       at the field, the choices as buttons, as the blocks' grid dropdowns */
+    .device-dropdown__list {
+        position: fixed;
+        z-index: 2000;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        max-width: min(440px, calc(100vw - 16px));
+        padding: 8px;
+        border: 1px solid var(--red-dark);
+        border-radius: 10px;
+        background: var(--red);
+        box-shadow: 0 4px 14px rgba(33, 36, 44, 0.25);
+        animation: wheel-fade 120ms ease-out;
+    }
+
+    .device-dropdown__list::before {
+        content: '';
+        position: absolute;
+        top: -7px;
+        left: calc(var(--pointer, 50%) - 7px);
+        width: 12px;
+        height: 12px;
+        border-top: 1px solid var(--red-dark);
+        border-left: 1px solid var(--red-dark);
+        background: var(--red);
+        rotate: 45deg;
+    }
+
+    .device-dropdown__list.is-above::before {
+        top: auto;
+        bottom: -7px;
+        rotate: 225deg;
+    }
+
+    .device-dropdown__list .device-dropdown__choice {
+        min-height: 0;
+        padding: 6px 14px;
+        border: 1px solid rgba(0, 0, 0, 0.25);
+        border-radius: 8px;
+        background: transparent;
+        box-shadow: none;
+        color: #fff;
+        font-size: 15px;
+        font-weight: 700;
+        transition: background 0.15s ease;
+    }
+
+    .device-dropdown__list .device-dropdown__choice::before {
+        content: none;
+    }
+
+    .device-dropdown__list .device-dropdown__choice:hover,
+    .device-dropdown__list .device-dropdown__choice:focus-visible {
+        transform: none;
+        background: rgba(255, 255, 255, 0.18);
+        outline: none;
+    }
+
+    .device-dropdown__list .device-dropdown__choice[aria-selected='true'] {
+        background: rgba(0, 0, 0, 0.22);
+        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.3);
     }
 
     /* a blank or missing choice, which the Issues list has as an error;
-       a blank select keeps the width of a short name */
-    .toolbox-device-fields select[aria-invalid='true'],
+       a blank one keeps the width of a short name */
+    .toolbox-device-fields .device-dropdown[aria-invalid='true'],
     .toolbox-device-head input[aria-invalid='true'] {
         min-width: 64px;
         border-color: var(--red);
@@ -1724,7 +2547,7 @@
         height: 15px;
     }
 
-    .toolbox-device-fields select:focus-visible,
+    .toolbox-device-fields .device-dropdown:focus-visible,
     .toolbox-devices-toggle:focus-visible,
     .toolbox-device-help:focus-visible,
     .toolbox-devices-add:focus-visible {
@@ -1804,6 +2627,8 @@
     /* a block picked up or being dragged, and the outline showing where it
        will snap: blue, so they never look like the gold running block below
        (Blockly's own colour for both is yellow) */
+    /* in Select, the blocks under a pick (they go with it) are lit too */
+    .proto-picked-part > .blocklyPath,
     .blocklySelected > .blocklyPath {
         stroke: #6395cf !important;
         stroke-width: 3px !important;
@@ -1847,6 +2672,13 @@
         border-radius: 12px;
         box-shadow: var(--shadow) !important;
         overflow: hidden;
+    }
+
+    /* with the simplified menu on, top right: the categories are down the
+       left, where it sits otherwise */
+    body.simplified .blockly-minimap {
+        left: auto !important;
+        right: 20px !important;
     }
 
     .blockly-focus-region {
@@ -2037,7 +2869,7 @@
        square keys. It lives in Blockly's drop-down layer, which in the
        library build sits on the host page's body, outside the editor's
        root and its colour variables, so its colours are written out. */
-    .number-pad {
+    .box-number-pad {
         --key: 64px;
         --gap: 8px;
         display: grid;
@@ -2166,6 +2998,20 @@
         box-shadow: 0 1px 0 #004a44;
     }
 
+    /* the page's own key across the top (the simplified menu's Add Block:
+       a block's placeholder picture) */
+    button.number-pad-own {
+        height: 48px;
+        border-style: dashed;
+        box-shadow: none;
+        background: #f6f7f9;
+    }
+
+    button.number-pad-own:active {
+        transform: translateY(1px);
+        box-shadow: none;
+    }
+
     /* No hover tooltips on blocks: jenga sets each block's description as
        its tooltip, and the cheatsheet covers that. Blockly shows the tooltip
        with an inline style, hence the !important. */
@@ -2231,8 +3077,12 @@
         box-shadow: 0 3px 0 color-mix(in srgb, var(--tab-color) 65%, #000);
     }
 
-    cheatsheet-section-tabs button:hover {
-        background: color-mix(in srgb, var(--tab-color) 18%, #fff);
+    /* (hover looks only with a mouse: on a touch screen the tab first
+       touched would keep it while a swipe moves on) */
+    @media (hover: hover) {
+        cheatsheet-section-tabs button:hover {
+            background: color-mix(in srgb, var(--tab-color) 18%, #fff);
+        }
     }
 
     cheatsheet-section-tabs button[aria-current='true'] {
@@ -2405,6 +3255,82 @@
         flex-basis: 100%;
         justify-content: safe center;
         margin-right: 0;
+    }
+
+    /* the tabs' category icons are for the drawer's column only */
+    cheatsheet-section-tabs button img {
+        display: none;
+    }
+
+    /* the drawer: the category tabs down its left edge, as bubbles like the
+       editor's categories (icon over name), and the rest beside them */
+    cheatsheet-content[data-tabs-aside='true'] {
+        display: grid;
+        grid-template-columns: 70px minmax(0, 1fr);
+        column-gap: 10px;
+        align-items: start;
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] > :not(cheatsheet-section-tabs) {
+        grid-column: 2;
+        min-width: 0;
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] > cheatsheet-section-tabs {
+        /* a finger on it swipes through the sections, not the page */
+        touch-action: none;
+        user-select: none;
+        grid-column: 1;
+        grid-row: 1 / span 40;
+        position: sticky;
+        /* (under the full page's header, which stays at the top too) */
+        top: calc(var(--cheatsheet-sticky-offset, 0px) + 8px);
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+        margin: 0;
+        padding: 4px 3px;
+        overflow: visible;
+        /* as the editor's category column: an outline and the hard edge */
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 0 0 1.5px var(--gray-brand), var(--edge);
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: 5px 2px;
+        border: none;
+        border-radius: 10px;
+        background: none;
+        box-shadow: none;
+        color: var(--text);
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button img {
+        display: block;
+        width: 26px;
+        height: 26px;
+        transition: scale 100ms ease;
+    }
+
+    @media (hover: hover) {
+        cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button:hover {
+            background: color-mix(in srgb, var(--tab-color) 14%, #fff);
+        }
+
+        cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button:hover img {
+            scale: 1.1;
+        }
+    }
+
+    cheatsheet-content[data-tabs-aside='true'] cheatsheet-section-tabs button[aria-current='true'] {
+        background: color-mix(in srgb, var(--tab-color) 18%, #fff);
     }
 
     cheatsheet-drawer cheatsheet-section-content {
@@ -3198,5 +4124,1467 @@
         border-radius: var(--radius) var(--radius) 0 0;
         box-shadow: 0 -8px 30px rgba(33, 36, 44, 0.14);
         padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+/* ---------- simplified menu ----------
+   The switch in the top bar (BuildPageContent.js), and what it hides when
+   on: the toolbox and its block list (blocks come from the round menu,
+   mods/radialMenu.js), every button on
+   the canvas, the drawers, and the top bar except the switch itself. */
+@layer layout {
+    .site-nav__pinned {
+        display: flex;
+        align-items: center;
+        flex: none;
+    }
+
+    nav.site-nav button.simplified-toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 14px 7px 8px;
+        margin-bottom: 3px;
+        border: 1px solid var(--line);
+        background: #fff;
+        box-shadow: var(--edge), var(--halo);
+        font-size: 14px;
+        white-space: nowrap;
+    }
+
+    .simplified-toggle-track {
+        position: relative;
+        width: 32px;
+        height: 18px;
+        border-radius: 999px;
+        background: var(--gray-brand);
+        transition: background 150ms ease;
+    }
+
+    .simplified-toggle-track::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 2px rgba(33, 36, 44, 0.3);
+        transition: translate 150ms ease;
+    }
+
+    .simplified-toggle[aria-checked='true'] .simplified-toggle-track {
+        background: var(--red);
+    }
+
+    .simplified-toggle[aria-checked='true'] .simplified-toggle-track::after {
+        translate: 14px 0;
+    }
+
+    /* the switch makes the bar longer: the copyright goes sooner, then
+       the tagline, so the toolbar and the switch keep to one line */
+    /* an empty links slot (the coding page has none) would still wrap
+       onto a line of its own when the bar is full */
+    .site-nav__actions:empty {
+        display: none;
+    }
+
+    @media (max-width: 1520px) {
+        nav.site-nav:has(> .site-nav__pinned) > .site-nav__copy {
+            display: none;
+        }
+    }
+
+    @media (max-width: 1400px) {
+        nav.site-nav:has(> .site-nav__pinned) .site-nav__brand-text {
+            display: none;
+        }
+    }
+
+    /* on: everything but the switch goes */
+    /* on: the bar keeps the PROTO logo, its corner patterns, the project
+       name, Send to Brain, Import, Export and Switch Editor; the
+       canvas keeps the Code, Issues and Cheatsheet drawers (Delete is in
+       a block's ring, so the trash goes too). The rest is in the round
+       menus (radialMenu.js). */
+    body.simplified nav.site-nav > :not(.site-nav__pinned, .site-nav__controls, .site-nav__brand, .mosaic),
+    body.simplified tool-bar > :not(.keep-simplified),
+    body.simplified .blocklyToolbox,
+    body.simplified .blocklyFlyout,
+    body.simplified .blocklyFlyoutScrollbar,
+    body.simplified .canvas-corner-buttons,
+    body.simplified #toolbox-drawer-tab,
+    body.simplified .zoomToFit,
+    body.simplified .blocklyTrash,
+    body.simplified .blocklyZoom,
+    body.simplified .blocklyMultiselect,
+    body.simplified .blocklyBackpack {
+        display: none !important;
+    }
+}
+
+/* ---------- the block wheel ----------
+   The simplified menu's canvas menu (mods/radialMenu.js): tabs across the
+   top, a wheel of eight wedges with a hub, the page before and after as
+   small wheels at the sides, a ripple where the canvas was clicked, and a
+   ring pulsing around a clicked block. */
+@layer layout {
+    /* it covers nothing: only its own parts take the pointer */
+    .wheel-menu {
+        position: absolute;
+        inset: 0;
+        z-index: 40;
+        pointer-events: none;
+        --colour: var(--red);
+        animation: wheel-fade 160ms ease-out;
+    }
+
+    .wheel-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(33, 36, 44, 0.16);
+    }
+
+    .wheel-close,
+    .wheel-back {
+        pointer-events: auto;
+    }
+
+    /* the categories down the left are the wheel's tabs */
+    .wheel-menu .wheel-tabs {
+        display: none;
+    }
+
+    /* the block under the pointer, to the wheel's right */
+    .wheel-preview.wheel-preview--side {
+        translate: 0 -50%;
+    }
+
+    /* Add Block, top left, and View, bottom right: buttons on the canvas
+       that open a ring from themselves */
+    .canvas-ring-button {
+        position: absolute;
+        /* over the menus, so a press on it again closes its ring */
+        z-index: 45;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0;
+        border: 3px solid #fff;
+        border-radius: 999px;
+        color: #fff;
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.25), 0 6px 14px rgba(33, 36, 44, 0.18);
+        font-size: 16px;
+        font-weight: 800;
+        cursor: pointer;
+        transition: scale 100ms ease;
+    }
+
+    body.simplified .canvas-ring-button {
+        display: flex;
+    }
+
+    .canvas-ring-button:hover,
+    .canvas-ring-button.is-open {
+        scale: 1.05;
+    }
+
+    /* the categories down the left, then Clipboard and Note: the block
+       wheel opens beside them (radialMenu.js) */
+    .canvas-categories {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        z-index: 44;
+        display: none;
+        flex-direction: column;
+        gap: 0;
+        /* (Devices sits under it, bottom left; radialMenu.js zooms it out
+           further when it still does not fit) */
+        max-height: calc(100% - 126px);
+        padding: 4px 3px;
+        /* a little rounded: a clear grey outline, then the hard grey edge
+           under the top bar's pills (both shadows, so they meet cleanly at
+           the corners) */
+        border: none;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 0 0 1.5px var(--gray-brand), var(--edge);
+        scrollbar-width: none;
+    }
+
+    body.simplified .canvas-categories {
+        display: flex;
+    }
+
+    /* a block dragged over it is deleted when let go (toolbox.js): a red
+       outline and a pale red inside say so */
+    .canvas-categories.is-deleting {
+        background: #fff0f0;
+        box-shadow: 0 0 0 3px #e03131, var(--edge);
+        transition: background 100ms ease, box-shadow 100ms ease;
+    }
+
+    /* a soft glow round its inside edge at its top and bottom, in its
+       first three and last buttons' colours (radialMenu.js glowColumn),
+       only near the edge */
+    .canvas-categories::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: var(--edge-colours, none);
+        opacity: 0.3;
+        -webkit-mask:
+            linear-gradient(90deg, #000, transparent 9px, transparent calc(100% - 9px), #000),
+            linear-gradient(180deg, #000, transparent 9px, transparent calc(100% - 9px), #000);
+        mask:
+            linear-gradient(90deg, #000, transparent 9px, transparent calc(100% - 9px), #000),
+            linear-gradient(180deg, #000, transparent 9px, transparent calc(100% - 9px), #000);
+    }
+
+    .canvas-categories > .canvas-category {
+        position: relative;
+    }
+
+    /* a finger on the column swipes through the categories, not the page */
+    .canvas-categories {
+        touch-action: none;
+        user-select: none;
+    }
+
+    .canvas-categories img {
+        -webkit-user-drag: none;
+    }
+
+    .canvas-categories .canvas-category {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        width: 64px;
+        padding: 4px 2px;
+        border: none;
+        border-radius: 10px;
+        background: none;
+        box-shadow: none;
+        color: var(--text);
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .canvas-categories hr {
+        flex: none;
+        width: 44px;
+        margin: 2px auto;
+        border: none;
+        border-top: 2px solid var(--line);
+    }
+
+    /* drawn as the category pictures are (libraries/make/images): a
+       shine from the top, shade at the bottom, a darker ring, a thin
+       white symbol */
+    .canvas-category__glyph {
+        display: grid;
+        place-items: center;
+        box-sizing: border-box;
+        width: 24px;
+        height: 24px;
+        margin: 1px;
+        border: 1.2px solid color-mix(in srgb, var(--colour) 53%, #000);
+        border-radius: 50%;
+        background:
+            linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.25)),
+            var(--colour);
+        color: #fff;
+        transition: scale 100ms ease;
+    }
+
+    .canvas-category__glyph svg {
+        stroke-width: 2.1;
+    }
+
+    /* in the panel's title, as big as a category's picture there */
+    .block-grid__head .canvas-category__glyph {
+        width: 28px;
+        height: 28px;
+    }
+
+    .canvas-categories .canvas-category img {
+        width: 26px;
+        height: 26px;
+        transition: scale 100ms ease;
+    }
+
+    /* nothing to show here (no block fits the slot, an empty clipboard) */
+    .canvas-categories .canvas-category.is-off {
+        opacity: 0.35;
+        filter: grayscale(1);
+        cursor: default;
+    }
+
+    .canvas-categories .canvas-category.is-open {
+        background: color-mix(in srgb, var(--colour) 16%, #fff);
+    }
+
+    /* the hover look only with a mouse: a finger's "hover" stays on the
+       category it first touched while a swipe moves the open one on */
+    @media (hover: hover) {
+        .canvas-categories .canvas-category:hover {
+            background: color-mix(in srgb, var(--colour) 16%, #fff);
+        }
+
+        .canvas-categories .canvas-category:hover img,
+        .canvas-categories .canvas-category:hover .canvas-category__glyph {
+            scale: 1.1;
+        }
+
+        .canvas-categories .canvas-category.is-off:hover {
+            background: none;
+        }
+
+        .canvas-categories .canvas-category.is-off:hover img,
+        .canvas-categories .canvas-category.is-off:hover .canvas-category__glyph {
+            scale: none;
+        }
+    }
+
+    /* a category's blocks in a grid, right of the column */
+    /* the block panel, right of the column */
+    .block-grid {
+        position: absolute;
+        top: 14px;
+        z-index: 43;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        width: fit-content;
+        max-width: min(640px, calc(100% - 140px));
+        max-height: calc(100% - 28px);
+        animation: block-grid-in 160ms ease-out;
+    }
+
+    .block-grid__panel {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        width: 100%;
+        border-radius: 14px;
+        /* the top bar's bubbles in its top left corner, and fewer in the
+           bottom right, in shades of the category's colour (radialMenu.js),
+           each fading to white toward the middle */
+        background:
+            linear-gradient(180deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.55) 45px, #fff 85px) top / 100% 85px no-repeat,
+            linear-gradient(0deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.55) 30px, #fff 60px) bottom / 100% 60px no-repeat,
+            var(--corner-mosaic, none) left top / min(280px, 60%) auto no-repeat,
+            var(--corner-mosaic-low, none) right bottom / min(160px, 35%) auto no-repeat,
+            #fff;
+        /* a clear grey outline and the hard grey edge, as the category
+           column's (the top bar's pills' edge) */
+        box-shadow: 0 0 0 1.5px var(--gray-brand), var(--edge), 0 10px 26px rgba(33, 36, 44, 0.16);
+    }
+
+    /* a soft glow round its inside edge in the category's colour, as the
+       category column's */
+    .block-grid__panel::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: var(--colour);
+        opacity: 0.3;
+        -webkit-mask:
+            linear-gradient(90deg, #000, transparent 9px, transparent calc(100% - 9px), #000),
+            linear-gradient(180deg, #000, transparent 9px, transparent calc(100% - 9px), #000);
+        mask:
+            linear-gradient(90deg, #000, transparent 9px, transparent calc(100% - 9px), #000),
+            linear-gradient(180deg, #000, transparent 9px, transparent calc(100% - 9px), #000);
+    }
+
+    .block-grid__panel > * {
+        position: relative;
+    }
+
+    /* while it changes size, what is past its edge is not shown */
+    .block-grid__panel.is-resizing {
+        overflow: hidden;
+    }
+
+    .block-grid__panel.is-resizing > .block-grid__body {
+        overflow: hidden;
+    }
+
+    /* a change of category: the body slides in as one (each tile popping
+       in one after another is for the panel's first opening) */
+    .block-grid.is-switching .block-grid__tile {
+        animation: none;
+    }
+
+    @keyframes block-grid-in {
+        from {
+            opacity: 0;
+            translate: -12px 0;
+        }
+    }
+
+    .block-grid__head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 6px 4px 12px;
+        font-size: 17px;
+    }
+
+    .block-grid__head img {
+        width: 30px;
+        height: 30px;
+    }
+
+    .block-grid__head b {
+        flex: 1;
+    }
+
+    .block-grid .block-grid__close {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: none;
+        border-radius: 50%;
+        background: none;
+        box-shadow: none;
+        color: var(--text-muted);
+        cursor: pointer;
+    }
+
+    .block-grid .block-grid__close:hover {
+        background: var(--line);
+        color: var(--text);
+    }
+
+    /* each block in a tile just round it, packed in rows */
+    .block-grid__body {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        /* (room above for a clipboard stack's x) */
+        padding: 7px 10px 10px;
+        overflow-y: auto;
+    }
+
+    .block-grid .block-grid__tile {
+        display: grid;
+        place-items: center;
+        padding: 3px 4px;
+        border: 2px solid transparent;
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--colour) 9%, #fff);
+        box-shadow: none;
+        cursor: grab;
+        /* a touch here is the page's: else the browser takes a drag out as
+           a scroll of the list and cancels it after the first move, and the
+           block is left on the canvas (radialMenu.js scrolls the list) */
+        touch-action: none;
+        animation: wheel-tile-in 180ms ease-out var(--delay) backwards;
+        transition: border-color 100ms ease, background 100ms ease;
+    }
+
+    /* the number pad for a block's number on a touch screen
+       (mods/numberPad.js): white keys with the pills' hard edge, under the
+       field; above Blockly's editor box (its layer is at 99999) */
+    .box-number-pad {
+        position: fixed;
+        z-index: 100000;
+        display: grid;
+        grid-template-columns: repeat(4, 56px);
+        gap: 7px;
+        padding: 9px;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 0 0 1.5px var(--gray-brand), var(--edge), 0 10px 26px rgba(33, 36, 44, 0.18);
+        touch-action: manipulation;
+        user-select: none;
+        animation: wheel-fade 120ms ease-out;
+    }
+
+    .box-number-pad .number-pad__key {
+        height: 50px;
+        min-height: 0;
+        padding: 0;
+        border: none;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--gray-brand) 22%, #fff);
+        box-shadow: 0 3px 0 var(--gray-brand);
+        color: var(--text);
+        font-size: 22px;
+        font-weight: 700;
+        transition: none;
+    }
+
+    .box-number-pad .number-pad__key::before {
+        content: none;
+    }
+
+    .box-number-pad .number-pad__key:hover {
+        transform: none;
+    }
+
+    .box-number-pad .number-pad__key:active {
+        transform: translateY(2px);
+        box-shadow: 0 1px 0 var(--gray-brand);
+    }
+
+    .box-number-pad .number-pad__sign {
+        font-size: 28px;
+    }
+
+    .box-number-pad .number-pad__zero {
+        grid-column: span 2;
+    }
+
+    .box-number-pad .number-pad__done {
+        grid-column: span 2;
+        background: #34b27d;
+        box-shadow: 0 3px 0 #1f7d55;
+        color: #fff;
+        font-size: 18px;
+    }
+
+    .box-number-pad .number-pad__own {
+        grid-column: 1 / -1;
+        height: 44px;
+        background: none;
+        box-shadow: none;
+    }
+
+    .box-number-pad .number-pad__own:active {
+        transform: translateY(1px);
+        box-shadow: none;
+    }
+
+    /* the arrows a stack leaves when it slides off another (radialMenu.js):
+       they show along its way as it goes, then fade */
+    .stack-slide-trail path {
+        fill: none;
+        stroke: #5f6b7a;
+        stroke-width: 3.5px;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+        opacity: 0;
+        animation: slide-trail 1500ms ease-out forwards;
+    }
+
+    @keyframes slide-trail {
+        12% {
+            opacity: 0.85;
+        }
+        45% {
+            opacity: 0.85;
+        }
+        to {
+            opacity: 0;
+        }
+    }
+    /* a clipboard stack's x, in its tile's top right corner */
+    .block-grid .block-grid__tile {
+        position: relative;
+    }
+
+    .block-grid__remove {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #fff;
+        color: var(--red-dark);
+        box-shadow: 0 0 0 1.5px var(--gray-brand), 0 2px 0 var(--gray-brand);
+        cursor: pointer;
+    }
+
+    .block-grid__remove:hover {
+        background: var(--red);
+        color: #fff;
+    }
+
+    .block-grid .block-grid__tile.is-leaving {
+        transition: opacity 160ms ease, scale 160ms ease;
+        opacity: 0;
+        scale: 0.6;
+    }
+
+    .block-grid .block-grid__tile:hover,
+    .block-grid .block-grid__tile:focus-visible {
+        border-color: var(--colour);
+        background: color-mix(in srgb, var(--colour) 16%, #fff);
+    }
+
+    /* the Note page's note, drawn like a note on the canvas */
+    .block-grid .block-grid__tile--note {
+        padding: 8px;
+    }
+
+    .note-tile {
+        display: flex;
+        flex-direction: column;
+        width: 150px;
+        height: 92px;
+        border: 1px solid #f0d36a;
+        background: #fff9c4;
+        box-shadow: 0 2px 6px rgba(33, 36, 44, 0.15);
+        text-align: left;
+    }
+
+    .note-tile__bar {
+        height: 16px;
+        background: #f3e19a;
+    }
+
+    .note-tile__text {
+        padding: 6px 8px;
+        color: #8a7f5a;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.3;
+        white-space: normal;
+    }
+
+    .block-grid__empty {
+        grid-column: 1 / -1;
+        margin: 8px 4px;
+        color: var(--text-muted);
+    }
+
+    .canvas-view-button {
+        right: 28px;
+        bottom: 28px;
+        width: 54px;
+        height: 54px;
+        /* the grey of its ring (radialMenu.js RING_COLOUR) */
+        background: #6b7280;
+    }
+
+    .wheel-stage {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+    }
+
+    .wheel-stage > * {
+        pointer-events: auto;
+    }
+
+    /* ---- the rings: Change and Add Block, then the categories ----
+       small wheels at the press, drawn like the block wheel */
+    .radial-menu {
+        position: absolute;
+        z-index: 40;
+        width: 0;
+        height: 0;
+    }
+
+    /* (the ring as a whole springs out: radialMenu.js ringIn) */
+    .ring-wheel .wheel {
+        animation: none;
+    }
+
+    /* a little see-through, so the blocks under a ring still show; the
+       tiles, names and hub stay solid */
+    /* no backing under the wedges: through them, the canvas, not grey */
+    .ring-wheel .ring-wheel__rim {
+        fill: none;
+    }
+
+    .ring-wheel .ring-wheel__wedge {
+        fill-opacity: 0.8;
+    }
+
+    .ring-wheel__wedge {
+        fill: color-mix(in srgb, var(--colour) 78%, #fff);
+        stroke: #fff;
+        stroke-opacity: 0.6;
+    }
+
+    .ring-wheel__wedge:hover,
+    .ring-wheel__wedge.radial-hover {
+        fill: color-mix(in srgb, var(--colour) 40%, #fff);
+    }
+
+    .ring-wheel__item {
+        position: absolute;
+        translate: -50% -50%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        padding: 0;
+        border: none;
+        background: none;
+        box-shadow: none;
+        pointer-events: none;
+        animation: wheel-tile-in 120ms ease-out var(--delay) backwards;
+    }
+
+    .ring-wheel__tile {
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        border-radius: 10px;
+        background: #fff;
+        color: color-mix(in srgb, var(--colour) 85%, #000);
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.22);
+        transition: scale 100ms ease;
+    }
+
+    /* a pick: its tile pops */
+    .ring-wheel__item.is-picked .ring-wheel__tile {
+        animation: ring-pick 160ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+    }
+
+    @keyframes ring-pick {
+        40% {
+            scale: 1.3;
+            box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.7);
+        }
+    }
+
+    .ring-wheel__tile img {
+        width: 36px;
+        height: 36px;
+    }
+
+    .ring-wheel__label {
+        color: #fff;
+        font-size: 12px;
+        font-weight: 800;
+        white-space: nowrap;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    }
+
+    /* the small ring (a block's): smaller tiles, names still readable */
+    .ring-wheel--compact .ring-wheel__item {
+        gap: 2px;
+    }
+
+    .ring-wheel--compact .ring-wheel__tile {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+    }
+
+    .ring-wheel--compact .ring-wheel__tile img {
+        width: 24px;
+        height: 24px;
+    }
+
+    .ring-wheel--compact .ring-wheel__label {
+        font-size: 10.5px;
+    }
+
+    .ring-wheel--compact .ring-wheel__hub {
+        border-width: 4px;
+    }
+
+    /* a button's own buttons, on an arc outside its ring */
+    .ring-wheel__outer {
+        position: absolute;
+        inset: 0;
+        animation: wheel-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+
+    /* only its wedges take the pointer, not the square it is drawn in,
+       which lies over the ring */
+    .ring-wheel__outer,
+    .ring-wheel__outer > svg {
+        pointer-events: none;
+    }
+
+    .ring-wheel__outer > svg {
+        position: absolute;
+        overflow: visible;
+    }
+
+    .ring-wheel__outer .ring-wheel__wedge {
+        pointer-events: auto;
+    }
+
+    .ring-wheel__outer-back {
+        fill: none;
+        stroke: #fff;
+        stroke-width: 3;
+    }
+
+    .ring-wheel__wedge.is-open {
+        fill: color-mix(in srgb, var(--colour) 40%, #fff);
+    }
+
+    /* lit up, the wedge is pale: the name goes on a dark pill */
+    .ring-wheel__item.is-hover .ring-wheel__label,
+    .ring-wheel__item:focus-visible .ring-wheel__label {
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: #2b2f38;
+        text-shadow: none;
+    }
+
+    .ring-wheel__item.is-hover .ring-wheel__tile,
+    .ring-wheel__item:focus-visible .ring-wheel__tile {
+        scale: 1.12;
+        outline: 3px solid #fff;
+    }
+
+    .ring-wheel__hub {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        translate: -50% -50%;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        border: 5px solid #3d424d;
+        border-radius: 50%;
+        background: #fff;
+        color: #2b2f38;
+        box-shadow: inset 0 -4px 0 rgba(33, 36, 44, 0.08);
+        cursor: pointer;
+        transition: scale 100ms ease;
+    }
+
+    .ring-wheel__hub:hover,
+    .ring-wheel__hub.radial-hover {
+        scale: 1.08;
+    }
+
+    /* the issues of the block whose warning sign was pressed: first in
+       the list, and marked until another is pressed */
+    .verify-issue.verify-issue--focused {
+        outline: 3px solid #f2737b;
+        outline-offset: -1px;
+        font-weight: 700;
+    }
+
+    /* a hold on the empty canvas: a ring that fills, then Add Block; big
+       enough to show all round the finger holding it */
+    .hold-ring {
+        position: absolute;
+        z-index: 46;
+        width: 120px;
+        height: 120px;
+        translate: -50% -50%;
+        pointer-events: none;
+        animation: wheel-fade 120ms ease-out;
+    }
+
+    .hold-ring svg {
+        width: 100%;
+        height: 100%;
+        rotate: -90deg;
+    }
+
+    .hold-ring__track {
+        fill: rgba(255, 255, 255, 0.45);
+        stroke: rgba(52, 178, 125, 0.3);
+        stroke-width: 7;
+    }
+
+    .hold-ring__fill {
+        fill: none;
+        stroke: #34b27d;
+        stroke-width: 7;
+        stroke-linecap: round;
+        /* (the circle's length: 2 pi 44) */
+        stroke-dasharray: 276.46;
+        stroke-dashoffset: 276.46;
+        animation: hold-fill var(--hold-ms, 550ms) linear forwards;
+    }
+
+    @keyframes hold-fill {
+        to {
+            stroke-dashoffset: 0;
+        }
+    }
+
+    /* Add Block by a number being typed: a block in its slot instead */
+    /* the round placeholder block itself, as the button */
+    .block-canvas-wrap .field-add-button {
+        position: absolute;
+        z-index: 46;
+        display: block;
+        padding: 0;
+        border: none;
+        background: none;
+        box-shadow: none;
+        filter: drop-shadow(0 3px 6px rgba(33, 36, 44, 0.25));
+        cursor: pointer;
+        animation: wheel-fade 140ms ease-out;
+    }
+
+    .block-canvas-wrap .field-add-button:hover {
+        filter: drop-shadow(0 3px 6px rgba(33, 36, 44, 0.25)) brightness(1.08);
+    }
+
+    /* the placeholder block in a slot: it breathes, to say it is waiting */
+    /* it grows in from the left as it appears (the shape, then its words),
+       then breathes; the block itself is left alone, as Blockly places it */
+    .proto-placeholder > .blocklyPath {
+        transform-box: fill-box;
+        transform-origin: left center;
+        animation:
+            placeholder-in 240ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards,
+            placeholder-breathe 900ms ease-in-out 240ms infinite alternate;
+    }
+
+    /* (not the blocks under it: over a stack, they sit inside its group) */
+    .proto-placeholder > :not(.blocklyPath, [data-id]) {
+        animation: placeholder-words-in 200ms ease-out 120ms backwards;
+    }
+
+    @keyframes placeholder-in {
+        from {
+            opacity: 0;
+            transform: scale(0.4, 0.7);
+        }
+    }
+
+    @keyframes placeholder-words-in {
+        from {
+            opacity: 0;
+        }
+    }
+
+    @keyframes placeholder-breathe {
+        to {
+            fill-opacity: 0.75;
+        }
+    }
+
+    /* where a block picked from a slot's ring will go */
+    .block-ghost {
+        position: absolute;
+        z-index: 39;
+        display: grid;
+        place-items: center;
+        border: 3px dashed #34b27d;
+        border-radius: 8px;
+        background: rgba(52, 178, 125, 0.16);
+        color: #1f7d55;
+        pointer-events: none;
+        animation: ghost-breathe 900ms ease-in-out infinite alternate;
+    }
+
+    .block-ghost.block-ghost--socket {
+        border-width: 2px;
+        border-radius: 999px;
+    }
+
+    @keyframes ghost-breathe {
+        to {
+            background: rgba(52, 178, 125, 0.32);
+        }
+    }
+
+    /* File's ring, under the button in the top bar */
+    .ring-wheel--floating {
+        position: fixed;
+        z-index: 1000;
+    }
+
+    /* Select mode's bar, over the top of the canvas */
+    .select-bar {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        translate: -50% 0;
+        z-index: 41;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 6px 6px 14px;
+        border-radius: 999px;
+        background: #2b2f38;
+        color: #fff;
+        box-shadow: 0 6px 18px rgba(33, 36, 44, 0.3);
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+        animation: wheel-fade 160ms ease-out;
+    }
+
+    .select-bar__hint {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        opacity: 0.8;
+    }
+
+    .select-bar__count {
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+    }
+
+    .select-bar .select-bar__button {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 34px;
+        padding: 0 12px;
+        border: none;
+        border-radius: 999px;
+        background: #fff;
+        color: #2b2f38;
+        box-shadow: none;
+        font: inherit;
+        cursor: pointer;
+    }
+
+    .select-bar .select-bar__button:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+
+    .select-bar .select-bar__button--trash {
+        color: #e5484d;
+    }
+
+    .select-bar .select-bar__button--x {
+        background: #34b27d;
+        color: #fff;
+    }
+
+    @media (max-width: 720px) {
+        .select-bar__hint {
+            display: none;
+        }
+    }
+
+    .wheel-back {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 3px solid #fff;
+        border-radius: 10px;
+        background: #4a4f5a;
+        color: #fff;
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.3);
+        cursor: pointer;
+    }
+
+    /* ---- tabs ---- */
+
+    .wheel-tabs {
+        position: absolute;
+        top: 14px;
+        left: 50%;
+        translate: -50% 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: calc(100% - 80px);
+        overflow-x: auto;
+        padding: 2px 4px 14px;
+        scrollbar-width: none;
+    }
+
+    .wheel-tab {
+        position: relative;
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 46px;
+        min-width: 46px;
+        padding: 0;
+        border: 3px solid #fff;
+        border-radius: 999px;
+        background: var(--colour);
+        color: #fff;
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.25);
+        cursor: pointer;
+        transition: scale 120ms ease;
+    }
+
+    .wheel-tab > img,
+    .wheel-tab-glyph {
+        display: grid;
+        place-items: center;
+        margin: auto;
+        border-radius: 50%;
+    }
+
+    .wheel-tab:not(.is-open):hover {
+        scale: 1.1;
+    }
+
+    .wheel-tab.is-open {
+        padding: 0 26px 0 6px;
+        min-width: 200px;
+    }
+
+    .wheel-tab.is-open > img,
+    .wheel-tab.is-open > .wheel-tab-glyph {
+        margin: 0;
+    }
+
+    .wheel-tab-name {
+        flex: 1;
+        font-size: 17px;
+        font-weight: 800;
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    .wheel-dots {
+        position: absolute;
+        left: 50%;
+        bottom: -14px;
+        translate: -50% 0;
+        display: flex;
+        gap: 5px;
+    }
+
+    .wheel-dots i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.6);
+    }
+
+    .wheel-dots i.is-on {
+        background: #fff;
+        scale: 1.3;
+    }
+
+    .wheel-close {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 3px solid #fff;
+        border-radius: 10px;
+        background: #4a4f5a;
+        color: #fff;
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.3);
+        cursor: pointer;
+    }
+
+    /* ---- the wheels ---- */
+
+    .wheel {
+        position: absolute;
+        translate: -50% -50%;
+        border-radius: 50%;
+        animation: wheel-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+
+    .wheel-disc {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        filter: drop-shadow(0 6px 14px rgba(33, 36, 44, 0.25));
+    }
+
+    .wheel-rim {
+        fill: color-mix(in srgb, var(--colour) 82%, #000);
+        stroke: #fff;
+        stroke-width: 3;
+    }
+
+    .wheel-wedge {
+        fill: color-mix(in srgb, var(--colour) 72%, #fff);
+        stroke: color-mix(in srgb, var(--colour) 40%, #fff);
+        stroke-width: 2;
+        cursor: pointer;
+        transition: fill 100ms ease;
+    }
+
+    .wheel-wedge.is-empty {
+        fill: color-mix(in srgb, var(--colour) 55%, #fff);
+        cursor: default;
+    }
+
+    .wheel-wedge.is-hover {
+        fill: color-mix(in srgb, var(--colour) 30%, #fff);
+    }
+
+    .wheel-tile {
+        position: absolute;
+        translate: -50% -50%;
+        display: grid;
+        place-items: center;
+        padding: 4px;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 2px 0 rgba(33, 36, 44, 0.2);
+        cursor: pointer;
+        animation: wheel-tile-in 200ms ease-out var(--delay) backwards;
+        transition: scale 100ms ease;
+    }
+
+    .wheel-tile:hover,
+    .wheel-tile:focus-visible {
+        scale: 1.08;
+        outline: 3px solid var(--colour);
+    }
+
+    .wheel-tile--action {
+        gap: 2px;
+        min-width: 58px;
+        padding: 6px 8px;
+        color: var(--colour);
+    }
+
+    .wheel-tile--action small {
+        color: var(--text);
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .wheel-hub {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        translate: -50% -50%;
+        display: grid;
+        place-items: center;
+        border: 5px solid color-mix(in srgb, var(--colour) 82%, #000);
+        border-radius: 50%;
+        background: #fff;
+        color: var(--colour);
+        box-shadow: inset 0 -4px 0 rgba(33, 36, 44, 0.08);
+        pointer-events: none;
+        overflow: hidden;
+    }
+
+    .wheel-hub > img {
+        border-radius: 50%;
+    }
+
+    /* the big wheel's hub closes it: the category's icon over an X */
+    .wheel-hub--close {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        padding: 0;
+        padding-top: 6%;
+        pointer-events: auto;
+        cursor: pointer;
+        transition: scale 100ms ease, background 100ms ease;
+    }
+
+    .wheel-hub--close:hover {
+        scale: 1.05;
+        background: #f3f4f6;
+    }
+
+    .wheel-hub-x {
+        display: grid;
+        place-items: center;
+        color: #2b2f38;
+    }
+
+    .wheel-hub--close:hover .wheel-hub-x {
+        color: var(--red);
+    }
+
+    .wheel-hub-glyph {
+        display: grid;
+        place-items: center;
+    }
+
+    /* the block under the pointer, full size, over the wheel; with
+       nothing under it, a hint */
+    .wheel-preview {
+        position: absolute;
+        translate: -50% -100%;
+        width: max-content;
+        padding: 8px 12px;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.2), 0 8px 20px rgba(33, 36, 44, 0.18);
+        color: var(--text);
+        font-size: 15px;
+        font-weight: 700;
+        pointer-events: none;
+    }
+
+    .wheel-preview.is-hint {
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: #2b2f38;
+        color: #fff;
+        font-size: 13px;
+    }
+
+    /* the page before and after: a small wheel with an arrow in the hub */
+    .wheel-side {
+        position: absolute;
+        translate: -50% -50%;
+        padding: 0;
+        border: none;
+        background: none;
+        box-shadow: none;
+        cursor: pointer;
+    }
+
+    .wheel-side .wheel {
+        position: relative;
+        translate: none;
+        opacity: 0.9;
+        pointer-events: none;
+        animation: none;
+        transition: scale 120ms ease;
+    }
+
+    .wheel-side:hover .wheel {
+        scale: 1.05;
+        opacity: 1;
+    }
+
+    .wheel-side .wheel-tile {
+        padding: 2px;
+        border-radius: 5px;
+        animation: none;
+    }
+
+    .wheel-arrow {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        translate: -50% -50%;
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        border: 3px solid color-mix(in srgb, var(--colour) 82%, #000);
+        border-radius: 50%;
+        background: #fff;
+        color: #2b2f38;
+        box-shadow: 0 3px 0 rgba(33, 36, 44, 0.25);
+    }
+
+    .wheel-side.is-compact .wheel-arrow {
+        position: static;
+        translate: none;
+    }
+
+    .radial-block-picture,
+    .radial-block-picture svg {
+        display: block;
+        pointer-events: none;
+    }
+
+    /* the drawing runs a few pixels past its measured box at the edges */
+    .radial-block-picture svg {
+        overflow: visible;
+    }
+
+    /* a block too long for its wedge: its start shows, the rest fades */
+    .radial-block-picture.is-cropped {
+        overflow: hidden;
+        mask-image: linear-gradient(to right, #000 78%, transparent);
+    }
+
+    .radial-ripple {
+        position: absolute;
+        z-index: 39;
+        width: 64px;
+        height: 64px;
+        translate: -50% -50%;
+        border: 3px solid var(--blue);
+        border-radius: 50%;
+        pointer-events: none;
+        animation: radial-ripple 450ms ease-out forwards;
+    }
+
+    .block-pulse {
+        position: absolute;
+        z-index: 39;
+        border-radius: 10px;
+        pointer-events: none;
+        animation: block-pulse 550ms ease-out forwards;
+    }
+
+    @keyframes wheel-fade {
+        from {
+            opacity: 0;
+        }
+    }
+
+    @keyframes wheel-in {
+        from {
+            opacity: 0;
+            scale: 0.85;
+            rotate: var(--turn, 0deg);
+        }
+    }
+
+    @keyframes wheel-tile-in {
+        from {
+            opacity: 0;
+            scale: 0.5;
+        }
+    }
+
+    @keyframes radial-ripple {
+        from {
+            scale: 0.2;
+            opacity: 1;
+        }
+        to {
+            scale: 1.4;
+            opacity: 0;
+        }
+    }
+
+    @keyframes block-pulse {
+        from {
+            box-shadow: 0 0 0 0 var(--gold), 0 0 0 0 rgba(248, 191, 65, 0.6);
+        }
+        40% {
+            box-shadow: 0 0 0 4px var(--gold), 0 0 0 10px rgba(248, 191, 65, 0.35);
+        }
+        to {
+            box-shadow: 0 0 0 4px rgba(248, 191, 65, 0), 0 0 0 18px rgba(248, 191, 65, 0);
+        }
+    }
+
+    /* (the rings move anyway: short, and they show where a menu came
+       from and went, as the block panel's changes do) */
+    @media (prefers-reduced-motion: reduce) {
+        .wheel-menu,
+        .wheel,
+        .wheel-tile {
+            animation: none;
+        }
     }
 }

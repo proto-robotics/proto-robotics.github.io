@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // our plugins register before the bridge starts
         registerPlugin(BrainFolderPlugin.class);
+        registerPlugin(ScreenTurnPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

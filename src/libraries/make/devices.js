@@ -102,7 +102,7 @@ export const DEVICE_KINDS = {
     drive_motor: {
         label: 'drive motor',
         group: 'devices',
-        help: 'motorSpin',
+        help: 'Drive motors',
         base: 'motor',
         preview: 'arm',
         picture: driveMotorPicture,
@@ -146,7 +146,7 @@ export const DEVICE_KINDS = {
     drivetrain: {
         label: 'drivetrain',
         group: 'devices',
-        help: 'driveFor',
+        help: 'Drivetrains',
         base: 'robot',
         preview: 'robot',
         picture: drivetrainPicture,
@@ -193,7 +193,7 @@ export const DEVICE_KINDS = {
     variable: {
         label: 'variable',
         group: 'variables',
-        help: 'varSet',
+        help: 'Variables',
         base: 'count',
         picture: variablesIcon,
         /** Set after the devices, last at the top of the program. */

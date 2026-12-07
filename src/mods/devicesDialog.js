@@ -8,9 +8,10 @@
  * the pop-up is a view of them, drawn again whenever they change.
  */
 
+import * as Blockly from 'blockly'
 import { button, div, on, p, tag } from 'ellipsi'
 
-import { devicesIcon } from '../assets'
+import { devicesIcon, helpIcon } from '../assets'
 import { blockSet } from '../libraries/engine'
 import { openCheatSheetDrawerEvent } from '../helpers/cheatSheetDrawerHelper'
 import {
@@ -29,6 +30,65 @@ import {
 import { getRoot } from '../helpers/rootHelper'
 import { deviceCard } from './deviceCard'
 import { renameDeviceInBlocks } from './deviceField'
+
+/** The type of a change to the devices, in Blockly's undo history. */
+const DEVICES_CHANGE = 'proto_devices_change'
+
+/**
+ * A change to a program's devices (one added, renamed, set up or removed)
+ * as a step in Blockly's own undo history: Undo and Redo, the toolbar's
+ * and the Devices pop-up's, take it back and bring it back. A rename's
+ * blocks that follow the new name are in the same step (its group).
+ */
+class DevicesChange extends Blockly.Events.Abstract {
+    constructor(workspace, before, after) {
+        super()
+        this.type = DEVICES_CHANGE
+        this.isBlank = !workspace
+        this.workspaceId = workspace?.id
+        this.before = before
+        this.after = after
+    }
+
+    isNull() {
+        return JSON.stringify(this.before) === JSON.stringify(this.after)
+    }
+
+    toJson() {
+        return { ...super.toJson(), before: this.before, after: this.after }
+    }
+
+    run(forward) {
+        const workspace = Blockly.common.getWorkspaceById(this.workspaceId)
+        if (workspace) setDevices(workspace, forward ? this.after : this.before)
+    }
+}
+
+/** The last step in an undo (or redo) list: its events, by their group. */
+const lastStep = (stack) => {
+    const last = stack[stack.length - 1]
+    if (!last) return []
+    if (!last.group) return [last]
+    const step = []
+    for (let i = stack.length - 1; i >= 0 && stack[i].group === last.group; i--) step.push(stack[i])
+    return step
+}
+/** Whether a list's last step changed the devices. */
+const devicesStep = (stack) => lastStep(stack).some((event) => event.type === DEVICES_CHANGE)
+
+/**
+ * Runs a change to the devices (and the blocks that follow it) as one
+ * undo step.
+ */
+const asOneStep = (change) => {
+    const outer = Blockly.Events.getGroup()
+    if (!outer) Blockly.Events.setGroup(true)
+    try {
+        change()
+    } finally {
+        if (!outer) Blockly.Events.setGroup(false)
+    }
+}
 
 /**
  * The kinds the editor's libraries offer, devices first and then
@@ -66,7 +126,7 @@ const devicesSummary = (devices, kinds) =>
  * @param {object} [options]
  * @param {string[]} [options.kinds] The kinds to show, a row each.
  * @param {string} [options.intro] The line above the rows.
- * @param {(blockName: string) => void} [options.onHelp] A card's help
+ * @param {(entryName: string) => void} [options.onHelp] A kind's Help
  *     button was pressed, for the cheatsheet entry of this name.
  * @param {boolean} [options.confirmRemove=false] A card's remove button
  *     sits in its corner and asks first (deviceCard.js).
@@ -76,20 +136,25 @@ const devicesEditor = (
     workspace,
     {
         kinds = offeredKinds(),
-        intro = 'Devices are set up at the top of your program, so your blocks can use them by name.',
+        intro = 'Devices are set up at the start of your program, so your blocks can use them by name.',
         onHelp,
         confirmRemove = false,
     } = {},
 ) => {
     const devices = () => getDevices(workspace)
-    const update = (list) => setDevices(workspace, list)
+    /** Sets the devices, as a step Undo takes back. */
+    const update = (list) => {
+        const before = devices()
+        setDevices(workspace, list)
+        Blockly.Events.fire(new DevicesChange(workspace, before, devices()))
+    }
 
     const card = (device, index) => {
         const kind = deviceKinds[device.kind]
         return deviceCard(
             device,
             {
-                onChange: ({ renamedFrom, ...patch }) => {
+                onChange: ({ renamedFrom, ...patch }) => asOneStep(() => {
                     const changed = devices().map((other, i) =>
                         i === index ? { ...other, ...patch } : other,
                     )
@@ -104,8 +169,8 @@ const devicesEditor = (
                     if (renamedFrom !== undefined) {
                         renameDeviceInBlocks(workspace, renamedFrom, patch.name)
                     }
-                },
-                onRemove: () => {
+                }),
+                onRemove: () => asOneStep(() => {
                     const list = devices()
                     const gone = list[index]?.name
                     // what used it is left blank, to be picked again
@@ -117,8 +182,7 @@ const devicesEditor = (
                     if (blank) {
                         renameDeviceInBlocks(workspace, gone, '')
                     }
-                },
-                onHelp: () => onHelp?.(kind.help),
+                }),
             },
             { devices: devices(), confirmRemove },
         )
@@ -138,10 +202,12 @@ const devicesEditor = (
                 '+',
             ),
             tag('span', `Add ${kind.label}`),
-            on('click', () => {
-                const list = devices()
-                update([...list, kind.fresh(list)])
-            }),
+            on('click', () =>
+                asOneStep(() => {
+                    const list = devices()
+                    update([...list, kind.fresh(list)])
+                }),
+            ),
         )
         const picture = kind.picture
         const Row = div(
@@ -155,6 +221,14 @@ const devicesEditor = (
                         class: `devices-row-picture devices-row-picture-${kindName}`,
                     }),
                 tag('span', { class: 'devices-row-name' }, `${kind.label}s`),
+                // what this kind is and how to set one up, in the cheatsheet
+                onHelp &&
+                    button(
+                        { type: 'button', class: 'devices-row-help', 'aria-label': `Help with ${kind.label}s` },
+                        tag('img', { src: helpIcon, alt: '' }),
+                        tag('span', 'Help'),
+                        on('click', () => onHelp(kind.help)),
+                    ),
             ),
             Box,
         )
@@ -258,8 +332,42 @@ const listButton = (
                   on('click', close),
               )
             : null
+        // Undo and Redo of the changes made here (only a change to the
+        // devices: a block's change is the toolbar's to undo), and a word
+        // that they are saved as they are made: there is no Save to press
+        const historyButton = (label, symbol, redo) =>
+            button(
+                { type: 'button', class: 'devices-history-button', title: label, 'aria-label': label },
+                tag('span', { class: 'devices-history-symbol', 'aria-hidden': 'true' }, symbol),
+                tag('span', label),
+                on('click', () => {
+                    workspace.undo(redo)
+                    updateHistory()
+                }),
+            )
+        const UndoButton = historyButton('Undo', '↶', false)
+        const RedoButton = historyButton('Redo', '↷', true)
+        const updateHistory = () => {
+            UndoButton.disabled = !devicesStep(workspace.getUndoStack())
+            RedoButton.disabled = !devicesStep(workspace.getRedoStack())
+        }
+        // (after the change is in the history, which is a moment later)
+        // (and when an undo puts devices back, which is no Blockly event)
+        const onWorkspaceChange = () => requestAnimationFrame(updateHistory)
+        workspace.addChangeListener(onWorkspaceChange)
+        const stopWatching = watchDevices(onWorkspaceChange)
+        updateHistory()
         Dialog = PopUp(
-            tag('h2', { class: 'devices-dialog-title' }, heading),
+            div(
+                { class: 'devices-dialog-head' },
+                tag('h2', { class: 'devices-dialog-title' }, heading),
+                div(
+                    { class: 'devices-history' },
+                    UndoButton,
+                    RedoButton,
+                    tag('span', { class: 'devices-saved' }, '✓ Changes save as you make them'),
+                ),
+            ),
             editor.element,
             DoneButton && div({ class: 'devices-done-row' }, DoneButton),
         )
@@ -277,6 +385,8 @@ const listButton = (
         Dialog.addEventListener('cancel', keepTypedNames)
         Dialog.addEventListener('close', () => {
             keepTypedNames()
+            workspace.removeChangeListener(onWorkspaceChange)
+            stopWatching()
             editor.destroy()
             Dialog = null
         })
@@ -333,10 +443,10 @@ const listButton = (
 
 /** The pop-up's first line when it offers variables. */
 const INTRO_WITH_VARIABLES =
-    'Devices and variables are set up at the top of your program, so your blocks can use them by name. A variable is a number your program remembers; it starts at its value, and Set and Change blocks change it.'
+    'Devices and variables are set up at the start of your program, so your blocks can use them by name. A variable is a number your program remembers; it starts at its value, and Set and Change blocks change it.'
 /** ...and when it offers devices only: one sentence. */
 const INTRO_DEVICES =
-    'Devices are set up at the top of your program, so your blocks can use them by name.'
+    'Devices are set up at the start of your program, so your blocks can use them by name.'
 
 /**
  * The kinds the pop-up shows: those the editor's toolbox offers (all of

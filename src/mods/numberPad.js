@@ -20,6 +20,13 @@
  * Installed by injectMods (mods.js) for every FieldNumber, so the hidden
  * number blocks in slots and a library's own number fields all use it. The
  * key logic is helpers/numberEntry.js.
+ *
+ * A page can add one key of its own across the top (the simplified menu:
+ * Add Block, a block in that slot instead of the number; setNumberPadKey).
+ *
+ * The box pad at the end of this file is the other one: a pad that types
+ * into a text box, for the Python editor's simplified tools
+ * (lineSimplified.js), where there is no number field to open.
  */
 
 import * as Blockly from 'blockly'
@@ -58,6 +65,29 @@ export const rangeOfField = (field) => {
     const max = field.getMax?.()
     const precision = field.getPrecision?.()
     return fullRange({ min, max, step: precision })
+}
+
+/** Whether the screen is mainly touched (a tablet), not a mouse's. */
+export const usesNumberPad = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
+
+/**
+ * @typedef {object} PadKey
+ * @property {string} label For assistive tech.
+ * @property {Element} picture What the key shows.
+ * @property {() => void} act
+ * @property {() => void} [shown] Run once the pad is on the page (to size
+ *     the picture to its drawing).
+ */
+
+/** @type {null | ((field: object) => PadKey | null)} */
+let extraKey = null
+
+/**
+ * A key of the page's own across the top of the pad, for a field, or none.
+ * @param {null | ((field: object) => PadKey | null)} make
+ */
+export const setNumberPadKey = (make) => {
+    extraKey = make
 }
 
 /** The pad that is open, if any: closing it from outside goes through here. */
@@ -178,6 +208,25 @@ export const openNumberPad = (field) => {
             keys.point ? key('.', '.', { aria: 'Point' }) : gap(),
         ),
     )
+    // the page's own key across the top (the simplified menu's Add Block):
+    // the number stays as it was, and the key does what it does
+    const own = extraKey?.(field)
+    if (own) {
+        Pad.prepend(
+            button(
+                {
+                    type: 'button',
+                    class: 'number-pad-key number-pad-own',
+                    'aria-label': own.label,
+                },
+                own.picture,
+                on('click', () => {
+                    cancel()
+                    own.act()
+                }),
+            ),
+        )
+    }
     render()
 
     /** The keyboard, while the pad is open. */
@@ -241,6 +290,7 @@ export const openNumberPad = (field) => {
     Blockly.DropDownDiv.setColour('#ffffff', '#cfd3da')
     Blockly.DropDownDiv.showPositionedByField(field, onHide)
     document.addEventListener('keydown', onKeyDown, true)
+    own?.shown?.()
 
     const controls = { press, done, cancel, element: Pad }
     current = controls
@@ -258,4 +308,107 @@ export const installNumberPad = () => {
     Blockly.FieldNumber.prototype.showEditor_ = function () {
         openNumberPad(this)
     }
+}
+
+// ---- the box pad: a pad that types into a text box ----------------------------
+//
+// (The Python editor's simplified tools, lineSimplified.js.) When a number
+// is edited in a box of its own on a touch screen, its box asks for no
+// keyboard (inputmode none) and this pad opens under it: the digits, a
+// point, a minus that turns the number's sign round, a key to rub out, and
+// Done. Each key types into the box as a key on a keyboard would.
+
+let BoxPad = null
+
+/** Closes the pad, if open. */
+export const closeBoxNumberPad = () => {
+    BoxPad?.remove()
+    BoxPad = null
+}
+
+const boxKey = (className, text, act, label = text) => {
+    const Key = document.createElement('button')
+    Key.type = 'button'
+    Key.className = `number-pad__key ${className}`.trim()
+    Key.textContent = text
+    Key.setAttribute('aria-label', label)
+    // (the editor's box keeps the focus, and Blockly does not see the press)
+    Key.addEventListener('pointerdown', (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+    })
+    Key.addEventListener('click', (event) => {
+        event.stopPropagation()
+        act()
+    })
+    return Key
+}
+
+/**
+ * Opens the pad under a number field's open editor.
+ * @param {object} field The Blockly field being edited.
+ * @param {HTMLInputElement} input Its editor's box.
+ */
+export const openBoxNumberPad = (field, input) => {
+    closeBoxNumberPad()
+    // what a key typed tells Blockly, as typing does
+    const changed = () => input.dispatchEvent(new Event('input', { bubbles: true }))
+    const type = (text) => {
+        input.setRangeText(text, input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, 'end')
+        changed()
+    }
+    const rubOut = () => {
+        const start = input.selectionStart ?? input.value.length
+        const end = input.selectionEnd ?? input.value.length
+        if (start !== end) input.setRangeText('', start, end, 'end')
+        else if (start > 0) input.setRangeText('', start - 1, start, 'end')
+        changed()
+    }
+    // the minus turns the number's sign round, wherever the caret is
+    const turnSign = () => {
+        const value = input.value
+        input.value = value.startsWith('-') ? value.slice(1) : `-${value}`
+        input.setSelectionRange(input.value.length, input.value.length)
+        changed()
+    }
+    // a point only once
+    const point = () => {
+        const selected = input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)
+        if (!input.value.includes('.') || selected.includes('.')) type('.')
+    }
+    // Done is Enter: Blockly keeps the number and closes the editor
+    const done = () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+
+    BoxPad = document.createElement('div')
+    BoxPad.className = 'box-number-pad'
+    BoxPad.setAttribute('role', 'group')
+    BoxPad.setAttribute('aria-label', 'Number pad')
+    const own = extraKey?.(field)
+    if (own) {
+        const Own = boxKey('number-pad__own', '', () => {
+            closeBoxNumberPad()
+            own.act()
+        }, own.label)
+        Own.append(own.picture)
+        BoxPad.append(Own)
+    }
+    for (const digit of ['7', '8', '9']) BoxPad.append(boxKey('', digit, () => type(digit)))
+    BoxPad.append(boxKey('number-pad__rub', '⌫', rubOut, 'Rub out'))
+    for (const digit of ['4', '5', '6']) BoxPad.append(boxKey('', digit, () => type(digit)))
+    BoxPad.append(boxKey('number-pad__sign', '−', turnSign, 'Minus'))
+    for (const digit of ['1', '2', '3']) BoxPad.append(boxKey('', digit, () => type(digit)))
+    BoxPad.append(boxKey('', '.', point, 'Point'))
+    BoxPad.append(boxKey('number-pad__zero', '0', () => type('0')))
+    BoxPad.append(boxKey('number-pad__done', 'Done', done))
+    // (no press on it reaches the canvas)
+    BoxPad.addEventListener('pointerdown', (event) => event.stopPropagation())
+    document.body.append(BoxPad)
+    own?.shown?.()
+
+    // under the field, or over it when there is no room below; on screen
+    const at = input.getBoundingClientRect()
+    const pad = BoxPad.getBoundingClientRect()
+    const below = at.bottom + 10 + pad.height < innerHeight - 8
+    BoxPad.style.left = `${Math.min(Math.max(8, at.left + at.width / 2 - pad.width / 2), innerWidth - pad.width - 8)}px`
+    BoxPad.style.top = `${below ? at.bottom + 10 : Math.max(8, at.top - 10 - pad.height)}px`
 }

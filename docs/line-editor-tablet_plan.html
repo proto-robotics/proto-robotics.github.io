@@ -1,0 +1,1622 @@
+<!doctype html>
+<html lang="en" data-plan-id="line-editor-tablet" data-revision="1">
+<!--
+	plan-review template. Authoring rules are in SKILL.md next to this file.
+	Keep: <html data-plan-id> (stable per plan), data-revision (bump on every rewrite),
+	the style block, the topbar, the nav skeleton, the help box, and the runtime script at the bottom (copy it byte for byte).
+	Author: everything inside <main>.
+	Optional on <html>: data-legacy-key="old-localStorage-key" to import decisions from an older plan page.
+-->
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Line Editor on a Tablet</title>
+	<style>
+		:root {
+			color-scheme: dark;
+			--bg: #0b1118;
+			--panel: #121b26;
+			--panel-2: #182433;
+			--line: #2b3c50;
+			--text: #e7edf5;
+			--muted: #9fb0c3;
+			--accent: #64d2a3;
+			--accent-2: #6bb6ff;
+			--warn: #f4c96b;
+			--danger: #ff7c86;
+			--unknown: #c99cff;
+			--shadow: 0 18px 45px rgb(0 0 0 / 24%);
+		}
+		* { box-sizing: border-box; }
+		html { scroll-behavior: smooth; font-size: 15px; }
+		body {
+			margin: 0;
+			background:
+				radial-gradient(circle at 10% 0%, rgb(47 104 132 / 20%), transparent 28rem),
+				radial-gradient(circle at 90% 10%, rgb(54 151 111 / 13%), transparent 30rem),
+				var(--bg);
+			color: var(--text);
+			font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+			line-height: 1.55;
+		}
+		a { color: var(--accent-2); }
+		code, pre { font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace; }
+		code {
+			padding: .08rem .35rem;
+			border: 1px solid rgb(107 182 255 / 18%);
+			border-radius: .35rem;
+			background: rgb(107 182 255 / 8%);
+			font-size: .9em;
+		}
+		pre {
+			overflow-x: auto; padding: 1rem;
+			border: 1px solid var(--line); border-radius: .8rem;
+			background: #091018; color: #cfe5f8;
+		}
+		button {
+			padding: .45rem .72rem;
+			border: 1px solid var(--line); border-radius: .55rem;
+			background: var(--panel-2); color: var(--text); cursor: pointer;
+			font: inherit; font-size: .88rem;
+		}
+		button:hover { border-color: var(--accent-2); }
+		kbd {
+			padding: .05rem .4rem; border: 1px solid var(--line); border-bottom-width: 2px;
+			border-radius: .3rem; background: #091018; font: .8em Consolas, monospace; color: var(--text);
+		}
+
+		/* ---------- top bar ---------- */
+		.topbar {
+			position: sticky; z-index: 20; top: 0;
+			border-bottom: 1px solid var(--line);
+			background: rgb(11 17 24 / 92%);
+			backdrop-filter: blur(14px);
+		}
+		.topbar-inner {
+			display: grid;
+			grid-template-columns: minmax(14rem, 1fr) minmax(10rem, 22rem) auto;
+			gap: 1.25rem; align-items: center;
+			max-width: 94rem; margin: auto; padding: .55rem 1.25rem .45rem;
+		}
+		.tb-left { display: flex; gap: .7rem; align-items: center; min-width: 0; }
+		.tb-left strong { display: block; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.tb-sub { color: var(--muted); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.tb-sub .save-state:not(:empty)::before { content: " · "; }
+		button.icon { width: 2.1rem; padding: .35rem 0; text-align: center; color: var(--muted); }
+		button.icon.on { color: var(--text); border-color: var(--accent-2); }
+		.topbar button { font-size: .82rem; padding: .35rem .6rem; }
+		.topbar button.primary { background: var(--accent); border-color: var(--accent); color: #07130e; font-weight: 600; }
+		.topbar button.primary:hover { filter: brightness(1.08); }
+		.menu { position: relative; }
+		.menu > summary {
+			list-style: none; cursor: pointer; padding: .3rem .6rem; font-size: .95rem; line-height: 1.1;
+			border: 1px solid var(--line); border-radius: .55rem; background: var(--panel-2); color: var(--text);
+		}
+		.menu > summary::-webkit-details-marker { display: none; }
+		.menu > summary:hover, .menu[open] > summary { border-color: var(--accent-2); }
+		.menu-list {
+			position: absolute; right: 0; top: calc(100% + .35rem); z-index: 25;
+			display: grid; gap: .25rem; min-width: 13rem; padding: .45rem;
+			border: 1px solid var(--line); border-radius: .6rem; background: var(--panel-2); box-shadow: var(--shadow);
+		}
+		.menu-list button { width: 100%; text-align: left; border-color: transparent; background: transparent; }
+		.menu-list button:hover { background: var(--panel); border-color: var(--line); }
+		.tracks { display: grid; gap: .3rem; }
+		.progress-track {
+			display: flex; height: .72rem; overflow: hidden;
+			border: 1px solid var(--line); border-radius: 99rem; background: #080e14;
+		}
+		.progress-track.thin { height: .4rem; }
+		.progress-track[hidden] { display: none; }
+		.progress-track > div { height: 100%; transition: width .2s ease; }
+		.fill-accept { background: var(--accent); }
+		.fill-reject { background: var(--danger); }
+		.fill-hold { background: var(--warn); }
+		.fill-done { background: var(--accent-2); }
+		.controls { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+		.save-state { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+		.save-state.file { color: var(--accent); }
+		.save-state.error { color: var(--danger); }
+		.filterbar {
+			display: flex; gap: .3rem; flex-wrap: wrap; align-items: center;
+			max-width: 94rem; margin: auto; padding: 0 1.25rem .45rem;
+		}
+		.filterbar .lbl { color: var(--muted); font-size: .74rem; margin-right: .2rem; }
+		.topbar .chip {
+			padding: .12rem .55rem; border-radius: 99rem; font-size: .74rem;
+			border: 1px solid transparent; background: transparent; color: var(--muted);
+		}
+		.topbar .chip:hover { border-color: var(--line); }
+		.chip.on { border-color: var(--accent-2); color: var(--text); background: rgb(107 182 255 / 12%); }
+		.chip .n { opacity: .7; margin-left: .3rem; font-family: Consolas, monospace; }
+
+		/* ---------- layout + nav ---------- */
+		.layout {
+			display: grid; grid-template-columns: 17rem minmax(0, 1fr);
+			gap: 2rem; max-width: 94rem; margin: auto; padding: 2rem 1.25rem 5rem;
+		}
+		.layout.nav-hidden { grid-template-columns: minmax(0, 1fr); }
+		.layout.nav-hidden > nav { display: none; }
+		#detailsBtn.on { border-color: var(--accent-2); color: var(--text); background: rgb(107 182 255 / 12%); }
+		nav {
+			position: sticky; top: 6.2rem; align-self: start;
+			max-height: calc(100vh - 7rem); overflow-y: auto;
+			padding: 1rem; border: 1px solid var(--line); border-radius: .9rem;
+			background: rgb(18 27 38 / 84%);
+		}
+		nav h2 {
+			margin: 0 0 .65rem; font-size: .82rem; letter-spacing: .12em;
+			text-transform: uppercase; color: var(--muted);
+		}
+		nav a {
+			display: flex; justify-content: space-between; gap: .5rem;
+			padding: .3rem .45rem; border-radius: .35rem;
+			color: var(--muted); font-size: .9rem; text-decoration: none;
+		}
+		nav a:hover { background: var(--panel-2); color: var(--text); }
+		nav a .cnt { color: var(--accent); font-family: Consolas, monospace; font-size: .78rem; }
+		nav a .cnt.all { color: var(--muted); }
+
+		/* ---------- hero + sections ---------- */
+		main { min-width: 0; }
+		.hero {
+			padding: clamp(1.5rem, 4vw, 3.2rem);
+			border: 1px solid var(--line); border-radius: 1.2rem;
+			background: linear-gradient(135deg, rgb(24 36 51 / 95%), rgb(15 27 35 / 92%));
+			box-shadow: var(--shadow);
+		}
+		.eyebrow {
+			margin: 0 0 .5rem; color: var(--accent); font-size: .8rem; font-weight: 700;
+			letter-spacing: .13em; text-transform: uppercase;
+		}
+		h1 { max-width: 20ch; margin: 0; font-size: clamp(1.8rem, 4vw, 3rem); line-height: 1.05; }
+		.lede { max-width: 72ch; margin: 1.25rem 0 0; color: #c2cfdd; font-size: 1.08rem; }
+		.meta-grid, .card-grid {
+			display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+			gap: .9rem; margin-top: 1.25rem;
+		}
+		.meta, .mini-card {
+			padding: .9rem 1rem; border: 1px solid var(--line); border-radius: .75rem;
+			background: rgb(9 16 24 / 55%);
+		}
+		.meta b, .mini-card b { display: block; color: var(--accent); }
+		.meta code, .mini-card code { overflow-wrap: anywhere; }
+		section { scroll-margin-top: 6.5rem; margin-top: 2.4rem; }
+		section > h2 { margin-bottom: .5rem; font-size: 1.65rem; }
+		.section-intro { max-width: 78ch; color: var(--muted); }
+		.callout {
+			margin: 1rem 0; padding: 1rem 1.15rem;
+			border-left: .25rem solid var(--accent-2); border-radius: .45rem; background: var(--panel);
+		}
+		.callout.warning { border-left-color: var(--warn); }
+		.callout.danger { border-left-color: var(--danger); }
+		table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: .92rem; }
+		th, td { padding: .65rem .7rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+		th { background: var(--panel-2); color: var(--accent); }
+		td { background: rgb(18 27 38 / 70%); }
+		.rec { color: var(--accent); font-weight: 600; }
+		footer { margin-top: 3rem; padding-top: 1.4rem; border-top: 1px solid var(--line); color: var(--muted); }
+
+		/* ---------- phases ---------- */
+		.phase {
+			margin-top: 1.2rem; overflow: hidden;
+			border: 1px solid var(--line); border-radius: 1rem; background: var(--panel);
+			box-shadow: 0 10px 25px rgb(0 0 0 / 12%);
+		}
+		.phase-header {
+			display: grid; grid-template-columns: auto 1fr auto; gap: .8rem; align-items: center;
+			padding: 1rem 1.2rem; border-bottom: 1px solid var(--line); background: var(--panel-2);
+		}
+		.phase-number {
+			display: grid; width: 2.35rem; height: 2.35rem; place-items: center;
+			border-radius: 50%; background: var(--accent); color: #07130e; font-weight: 800; font-size: .85rem;
+		}
+		.phase-header h3 { margin: 0; }
+		.phase-header p { margin: .2rem 0 0; color: var(--muted); font-size: .9rem; }
+		.phase-tools { display: flex; gap: .4rem; flex-wrap: wrap; }
+		.phase-tools button { font-size: .78rem; padding: .3rem .55rem; }
+		.phase.collapsed .phase-body { display: none; }
+		.badge {
+			padding: .22rem .55rem; border: 1px solid var(--line); border-radius: 99rem;
+			color: var(--muted); font-size: .75rem; white-space: nowrap;
+		}
+		.phase-body { padding: 1rem 1.2rem 1.2rem; }
+		.phase-body > p:first-child { margin-top: 0; }
+		.gate {
+			margin-top: 1rem; padding: 1rem;
+			border: 1px solid rgb(244 201 107 / 45%); border-radius: .8rem; background: rgb(244 201 107 / 7%);
+		}
+		.gate h4 { margin: 0 0 .5rem; color: var(--warn); }
+		.gate ul { margin-bottom: 0; }
+
+		/* ---------- pages ---------- */
+		.pager { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin: 0 0 1.4rem; }
+		.pager.bottom { margin: 2.5rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line); }
+		.pager .pages { display: flex; gap: .25rem; flex-wrap: wrap; }
+		.pager button { padding: .3rem .55rem; font-size: .8rem; }
+		.pager button.cur { background: var(--accent-2); color: #061320; border-color: var(--accent-2); font-weight: 600; }
+		.pager button.empty { opacity: .45; }
+		.pager .n { margin-left: .3rem; font-size: .7rem; color: var(--warn); }
+		.pager button.cur .n { color: #061320; }
+		.pager .next-title { margin-left: auto; color: var(--muted); font-size: .85rem; }
+		.pg-hidden { display: none !important; }
+		main > .pg-first { margin-top: 0; }
+		section.part.pg-first { padding-top: 0; border-top: 0; }
+
+		/* ---------- reading measure + part dividers ---------- */
+		main p, main li, main dd, main .lede, main .section-intro { max-width: 78ch; }
+		main .task-copy { max-width: 84ch; }
+		section.part { margin-top: 3.4rem; padding-top: 1.6rem; border-top: 1px solid var(--line); }
+		section.part > .eyebrow { margin-bottom: .2rem; }
+		section.part > h2 { margin-top: 0; }
+		.time { margin-left: .35rem; color: var(--accent); font-size: .78rem; white-space: nowrap; }
+		.time a { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
+
+		/* ---------- tasks ---------- */
+		.task-list { display: grid; gap: .4rem; margin: .8rem 0 0; padding: 0; list-style: none; }
+		.task {
+			display: grid; grid-template-columns: 1fr auto; gap: .5rem .9rem; align-items: start;
+			padding: .55rem .7rem; border: 1px solid transparent; border-radius: .6rem;
+			background: rgb(8 14 21 / 42%);
+		}
+		/* controls stay quiet until the task is hovered, current, or decided */
+		.task .decide { opacity: 0; transition: opacity .12s; }
+		.task:hover .decide, .task.cur .decide, .task:not([data-decision=""]) .decide { opacity: 1; }
+		.task .note { display: none; }
+		.task.cur .note, .task .note:not(:placeholder-shown) { display: block; }
+		.task-copy > b { font-weight: 600; }
+		.task:hover { border-color: var(--line); }
+		.task.cur { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+		.task[hidden] { display: none; }
+		.task[data-decision="accept"] { border-color: rgb(100 210 163 / 55%); background: rgb(100 210 163 / 6%); }
+		.task[data-decision="reject"] { border-color: rgb(255 124 134 / 55%); background: rgb(255 124 134 / 6%); }
+		.task[data-decision="reject"] .task-copy { color: var(--muted); text-decoration: line-through; text-decoration-color: rgb(255 124 134 / 50%); }
+		.task[data-decision="hold"] { border-color: rgb(244 201 107 / 55%); background: rgb(244 201 107 / 6%); }
+		.task[data-decision="prototype"] { border-color: rgb(201 156 255 / 55%); background: rgb(201 156 255 / 6%); }
+		.fill-proto { background: var(--unknown); }
+		.decide button[data-d="prototype"].on { background: var(--unknown); color: #1a0a2a; border-color: var(--unknown); }
+		/* clarify: "explain this before I decide", the question in the note */
+		.task[data-decision="clarify"] { border-color: rgb(107 182 255 / 55%); background: rgb(107 182 255 / 6%); }
+		.decide button[data-d="clarify"].on { background: var(--accent-2); color: #061320; border-color: var(--accent-2); }
+		/* options: a task's alternatives (ol.options in .task-copy), picked as chips under the title */
+		.task-copy ol.options { margin: .45rem 0 0; padding-left: 1.4rem; display: grid; gap: .25rem; list-style-type: upper-alpha; }
+		.task-copy ol.options li.picked { color: var(--accent); }
+		.task-copy ol.options li.picked::marker { content: '✓ '; }
+		body.compact .task:not(.open) .task-copy ol.options { display: none; }
+		.choose { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+		.choose .lbl { font-size: .74rem; color: var(--muted); margin-right: .15rem; }
+		.choose button { padding: .22rem .55rem; font-size: .78rem; }
+		.choose button .star { color: var(--warn); margin-left: .25rem; }
+		.choose button.on { background: var(--accent); color: #07130e; border-color: var(--accent); }
+
+		/* ---------- comments anywhere ---------- */
+		.cmt-hint {
+			position: fixed; z-index: 40; padding: .3rem .65rem; font-size: .8rem; border: 0; border-radius: .5rem;
+			background: var(--accent-2); color: #061320; font-weight: 600; box-shadow: var(--shadow);
+		}
+		.cmt-hint[hidden] { display: none; }
+		.cmt {
+			margin: .5rem 0 0; padding: .5rem .7rem;
+			border: 1px solid rgb(107 182 255 / 45%); border-left: .25rem solid var(--accent-2); border-radius: .45rem;
+			background: rgb(107 182 255 / 6%); font-size: .88rem;
+		}
+		.task > .cmt { grid-column: 1 / -1; margin: 0; }
+		.cmt.resolved { opacity: .65; border-left-color: var(--accent); }
+		.cmt.lost { border-left-color: var(--warn); }
+		.cmt-head { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+		.cmt-pin {
+			display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; flex: none;
+			border-radius: 50%; background: var(--accent-2); color: #061320; font-weight: 700; font-size: .75rem;
+		}
+		.cmt-anchor { flex: 1; min-width: 8rem; color: var(--muted); font-size: .8rem; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.cmt-tools { display: flex; gap: .3rem; }
+		.cmt-tools button { padding: .15rem .45rem; font-size: .74rem; }
+		.cmt textarea {
+			width: 100%; min-height: 2.4rem; margin-top: .4rem; resize: vertical;
+			padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .4rem;
+			background: #091018; color: var(--text); font: inherit; font-size: .88rem;
+		}
+		.cmt .reply { margin-top: .4rem; }
+		.drawer {
+			position: fixed; top: 6.5rem; right: 1rem; bottom: 1rem; z-index: 30; width: 22rem; overflow-y: auto;
+			padding: .9rem 1rem; border: 1px solid var(--line); border-radius: .8rem;
+			background: var(--panel-2); box-shadow: var(--shadow); font-size: .86rem;
+		}
+		.drawer[hidden] { display: none; }
+		.drawer h3 { margin: 0 0 .5rem; font-size: .95rem; }
+		.drawer a { display: block; padding: .4rem .5rem; border: 1px solid transparent; border-radius: .4rem; color: var(--text); text-decoration: none; }
+		.drawer a:hover { border-color: var(--line); }
+		.drawer a small { display: block; color: var(--muted); }
+		.drawer a.resolved { opacity: .6; }
+		.task[data-done] .task-copy > b { color: var(--muted); text-decoration: line-through; text-decoration-color: rgb(107 182 255 / 60%); }
+		.task small { display: block; margin-top: .12rem; color: var(--muted); }
+		.task-id {
+			margin-right: .45rem; color: var(--accent-2);
+			font-family: "Cascadia Code", Consolas, monospace; font-size: .78rem;
+		}
+		.from, .tag {
+			margin-left: .4rem; padding: .05rem .4rem; border-radius: 99rem;
+			border: 1px solid var(--line); color: var(--muted); font-size: .7rem; vertical-align: .1rem; white-space: nowrap;
+		}
+		.tag.new { border-color: var(--accent); color: var(--accent); }
+		.tag.changed { border-color: var(--warn); color: var(--warn); }
+		.tag.done { border-color: var(--accent-2); color: var(--accent-2); }
+		.tag.needs { border-color: rgb(201 156 255 / 55%); color: var(--unknown); text-decoration: none; }
+		.tag.needs.ok { border-color: var(--accent); color: var(--accent); }
+		.tag.needs.skip { border-color: var(--line); color: var(--muted); text-decoration: line-through; }
+		.task.waits > .task-copy > b { color: #c9d3df; }
+		.decide { display: flex; gap: .3rem; flex-wrap: wrap; justify-content: flex-end; }
+		.decide button { padding: .28rem .55rem; font-size: .78rem; }
+		.decide button[data-d="accept"].on { background: var(--accent); color: #07130e; border-color: var(--accent); }
+		.decide button[data-d="reject"].on { background: var(--danger); color: #1a0508; border-color: var(--danger); }
+		.decide button[data-d="hold"].on { background: var(--warn); color: #1c1403; border-color: var(--warn); }
+		.note {
+			grid-column: 1 / -1; width: 100%; min-height: 2.4rem; resize: vertical;
+			padding: .45rem .6rem; border: 1px solid var(--line); border-radius: .45rem;
+			background: #091018; color: var(--text); font: inherit; font-size: .88rem;
+		}
+		.note::placeholder { color: #5d6f83; }
+		.reply {
+			grid-column: 1 / -1; margin: 0; padding: .5rem .7rem;
+			border-left: .25rem solid var(--accent-2); border-radius: .35rem;
+			background: rgb(107 182 255 / 8%); color: #c2cfdd; font-size: .86rem; white-space: pre-wrap;
+		}
+		.reply b { color: var(--accent-2); font-weight: 600; margin-right: .3rem; }
+		.evidence { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: .82rem; }
+
+		/* ---------- readability: summary line, structured facts, compact mode ---------- */
+		.task-copy > b { cursor: pointer; }
+		.sum { display: block; margin-top: .1rem; color: var(--muted); }
+		.facts {
+			display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem;
+			margin: .45rem 0 0; padding: .5rem .7rem; border-left: 2px solid var(--line); color: var(--muted); font-size: .88rem;
+		}
+		.facts dt { color: var(--accent-2); font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding-top: .2rem; }
+		.facts dd { margin: 0; }
+		.facts dd .rec { color: var(--accent); }
+		body.compact .task.has-details:not(.open) small,
+		body.compact .task.has-details:not(.open) .facts { display: none; }
+		body.compact .task.has-details:not(.open) .task-copy > b::after { content: " ▸"; color: var(--muted); font-weight: 400; font-size: .8em; }
+		.task.open .task-copy > b::after { content: " ▾"; color: var(--muted); font-weight: 400; font-size: .8em; }
+		.tldr {
+			margin: 1.25rem 0 0; padding: .9rem 1.1rem;
+			border: 1px solid rgb(100 210 163 / 40%); border-radius: .75rem; background: rgb(100 210 163 / 6%);
+		}
+		.tldr b { color: var(--accent); }
+		.tldr ol { margin: .4rem 0 0; padding-left: 1.3rem; }
+		.tldr li { margin: .15rem 0; }
+		.phase-facts { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .45rem; }
+		.phase-facts .badge b { color: var(--accent); font-weight: 600; margin-right: .25rem; }
+		.outcome {
+			margin: 0 0 .7rem; padding: .55rem .8rem;
+			border-left: .25rem solid var(--accent); border-radius: .35rem; background: rgb(100 210 163 / 7%);
+		}
+		.outcome b { color: var(--accent); margin-right: .3rem; }
+
+		/* ---------- figures (optional) ---------- */
+		.fig-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(21rem, 1fr)); gap: 1rem; margin-top: 1rem; }
+		.fig { padding: .9rem 1rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--panel); }
+		.fig.wide { grid-column: 1 / -1; }
+		.fig h4 { margin: 0 0 .5rem; color: var(--accent); font-size: .95rem; }
+		.fig p { margin: .6rem 0 0; color: var(--muted); font-size: .88rem; }
+		.fig svg { display: block; width: 100%; height: auto; border-radius: .5rem; background: #091018; }
+		.lbl { fill: #c2cfdd; font-size: 11px; font-family: Inter, system-ui, sans-serif; }
+		.lbl.t { fill: var(--accent); font-weight: 700; }
+		.lbl.m { fill: #9fb0c3; }
+
+		/* ---------- help overlay ---------- */
+		.help {
+			position: fixed; right: 1rem; bottom: 1rem; z-index: 30; max-width: 24rem;
+			padding: .9rem 1.1rem; border: 1px solid var(--line); border-radius: .8rem;
+			background: var(--panel-2); box-shadow: var(--shadow); font-size: .86rem;
+		}
+		.help[hidden] { display: none; }
+		.help table { margin: .4rem 0 0; font-size: .84rem; }
+		.help td { padding: .25rem .4rem; border: 0; background: none; }
+
+		@media (max-width: 850px) {
+			.topbar-inner { grid-template-columns: 1fr; }
+			.controls { justify-content: flex-start; }
+			.layout { grid-template-columns: 1fr; }
+			nav { position: static; max-height: none; }
+			.phase-header { grid-template-columns: auto 1fr; }
+			.phase-header .phase-tools { grid-column: 2; }
+			.task { grid-template-columns: 1fr; }
+			.decide { justify-content: flex-start; }
+		}
+		@media print {
+			:root { color-scheme: light; --text: #16202a; --muted: #536170; --line: #bcc7d1; }
+			body { background: white; }
+			.topbar, nav, .controls, .phase-tools, .decide, .filterbar, .help, .cmt-hint, .drawer, .cmt-tools, .pager, .note:placeholder-shown { display: none; }
+			.pg-hidden { display: block !important; }
+			.layout { display: block; max-width: none; padding: 0; }
+			.hero, .phase, td, th { background: white; box-shadow: none; }
+			.phase { break-inside: avoid; }
+		}
+	</style>
+</head>
+<body>
+	<header class="topbar">
+		<div class="topbar-inner">
+			<div class="tb-left">
+				<button type="button" id="navBtn" class="icon" title="Show or hide the roadmap">☰</button>
+				<div>
+					<strong id="docTitle">Line Editor on a Tablet</strong>
+					<div class="tb-sub"><span id="progressText">0 decided</span><span class="save-state" id="saveState"></span></div>
+				</div>
+			</div>
+			<div class="tracks">
+				<div class="progress-track" aria-label="Review progress">
+					<div class="fill-accept" id="fillAccept"></div>
+					<div class="fill-hold" id="fillHold"></div>
+					<div class="fill-proto" id="fillProto"></div>
+					<div class="fill-reject" id="fillReject"></div>
+				</div>
+				<div class="progress-track thin" id="doneTrack" hidden aria-label="Build progress">
+					<div class="fill-done" id="fillDone"></div>
+				</div>
+			</div>
+			<div class="controls">
+				<button type="button" id="nextUndecided" title="u">Next undecided</button>
+				<button type="button" id="commentsBtn" title="Click any text in the page to comment on it">Comments (0)</button>
+				<button type="button" id="detailsBtn" title="Show details on every task (D)">Details</button>
+				<details class="menu" id="menu">
+					<summary title="More">⋯</summary>
+					<div class="menu-list">
+						<button type="button" id="copyJson">Copy JSON</button>
+						<button type="button" id="helpBtn">Keyboard help (?)</button>
+						<button type="button" id="resetAll">Reset all</button>
+					</div>
+				</details>
+				<button type="button" id="copyDecisions" class="primary" title="Copy every decision, note, and comment as text to paste into chat">Copy my review</button>
+			</div>
+		</div>
+		<div class="filterbar" id="filterBar"></div>
+	</header>
+
+	<div class="layout">
+		<nav aria-label="Document sections">
+			<h2>Roadmap</h2>
+			<a href="#purpose">Top</a>
+			<a href="#why">1 · Why</a>
+			<a href="#how-to-review">How to review</a>
+			<a href="#plain" data-phase="L">1 · Steps <span class="cnt"></span></a>
+			<a href="#prototypes" data-phase="X">2 · Prototypes <span class="cnt"></span></a>
+			<a href="#details">3 · Details</a>
+			<a href="#p0" data-phase="P0">P0 — Rules <span class="cnt"></span></a>
+			<a href="#p1" data-phase="P1">P1 — Typing <span class="cnt"></span></a>
+			<a href="#p2" data-phase="P2">P2 — Adding code <span class="cnt"></span></a>
+			<a href="#p3" data-phase="P3">P3 — Tap to change <span class="cnt"></span></a>
+			<a href="#p4" data-phase="P4">P4 — Look <span class="cnt"></span></a>
+			<a href="#risks" data-phase="R">Risks <span class="cnt"></span></a>
+			<a href="#schedule">Order and estimates</a>
+		</nav>
+
+	<main>
+		<header class="hero" id="purpose" data-page="Start">
+			<p class="eyebrow">Proposal · revision 1 · for review</p>
+			<h1>Make the Python editor easy to use on a tablet, behind the Simplified Menu switch.</h1>
+			<p class="lede">
+				Today the Python editor is a plain white page, and every bracket, colon and indent comes from the tablet's keyboard.
+				This plan brings the block editor's touch tools to it, and the Simplified Menu switch turns all of it off again.
+			</p>
+			<div class="tldr">
+				<b>Read this first</b>
+				<ol>
+					<li>Four groups of changes: code keys over the keyboard, adding lines by tapping, changing values by tapping, and a look that matches the blocks.</li>
+					<li>Decide the two prototypes first, because the key bar and the coloured lines both depend on them.</li>
+					<li>About 7 days in all, and the key bar is usable around day 3.</li>
+				</ol>
+			</div>
+			<div class="meta-grid">
+				<div class="meta"><b>Supersedes</b>Nothing. The line editor has had no simplified mode until now.</div>
+				<div class="meta"><b>Starting point</b>CodeMirror 6 at 18.7px text, line numbers, red underlines and gutter dots for errors, the Issues and Cheatsheet drawers. Typing is keyboard only.</div>
+				<div class="meta"><b>Target</b>On the tablet with Simplified on, a learner writes a short robot program mostly by tapping, and still sees real Python.</div>
+				<div class="meta"><b>Decisions</b>Saved to <code>.plan-review/</code> next to this file when opened through the plan server, otherwise in this browser.</div>
+			</div>
+		</header>
+
+		<section id="why" class="part">
+			<p class="eyebrow">Part 1 · Why</p>
+			<h2>What this is for</h2>
+			<p class="section-intro">The block editor now works well on the tablet. It has a category column, rings on a hold, a number pad with a minus, and no keyboard popping up by surprise. The Python editor has none of that. A learner who switches to it gets a blank page and the full Android keyboard.</p>
+			<p class="section-intro">On that keyboard, a colon, a bracket and a Tab key each sit behind a second layer, and every one of them is needed on most Python lines. Changing a 50 to a 70 means dragging a tiny cursor. A learner moving up from blocks has to give up every tool they just learned.</p>
+			<p class="section-intro">This plan gives the Python editor the same tools, so the move from blocks to text is a small step. Every change hangs on the Simplified Menu switch. Turn it off and the editor is exactly what it is today.</p>
+			<div class="fig-grid">
+				<div class="fig wide">
+					<h4>Today, and after</h4>
+					<svg viewBox="0 0 760 190" role="img" aria-label="Python editor today and after">
+						<text class="lbl t" x="20" y="22">Today</text>
+						<rect x="20" y="36" width="320" height="140" rx="8" fill="none" stroke="#2b3c50"/>
+						<text class="lbl m" x="36" y="62">1  from make import *</text>
+						<text class="lbl m" x="36" y="84">2  robot.drive(power=50)</text>
+						<rect x="20" y="130" width="320" height="46" rx="0" fill="#2b3c50" opacity=".25"/>
+						<text class="lbl m" x="36" y="158">full keyboard, colon on page 2</text>
+						<text class="lbl t" x="420" y="22">After</text>
+						<rect x="420" y="36" width="320" height="140" rx="8" fill="none" stroke="#64d2a3"/>
+						<rect x="428" y="44" width="34" height="80" rx="6" fill="none" stroke="#64d2a3"/>
+						<text class="lbl m" x="432" y="88">cats</text>
+						<rect x="472" y="56" width="4" height="18" fill="#f2737b"/>
+						<text class="lbl m" x="482" y="70">robot.drive(power=</text>
+						<rect x="640" y="56" width="34" height="18" rx="4" fill="none" stroke="#64d2a3"/>
+						<text class="lbl m" x="645" y="70">50</text>
+						<rect x="420" y="130" width="320" height="22" fill="none" stroke="#64d2a3"/>
+						<text class="lbl m" x="430" y="146">Tab  ( )  :  =  "  ,  .  #  ←  →</text>
+						<text class="lbl m" x="430" y="170">keyboard</text>
+					</svg>
+					<p>After: categories on the left, a coloured stripe per line, tap a number to change it, and a key bar with the hard keys sitting on top of the keyboard.</p>
+				</div>
+			</div>
+			<div class="callout">
+				<b>The ideas the whole plan rests on.</b> If one of them is wrong, the rest gets rewritten.
+				<ol>
+					<li>Everything sits behind the Simplified Menu switch. Off means today's editor, byte for byte.</li>
+					<li>Learners reuse what they learned on blocks: the category column, rings, the number pad, Devices, View.</li>
+					<li>Whatever is tapped in becomes ordinary Python text on the page. Nothing hides the code.</li>
+				</ol>
+			</div>
+			<h3>What it costs, and what you see first</h3>
+			<p class="section-intro">About 7 days of work. The part that worries me is the Android keyboard. The app's web view resizes when it opens, and a bar has to ride exactly on top of it, which is what prototype X1 tests. The key bar is the first thing you see, around day 3.</p>
+		</section>
+
+		<section id="how-to-review" data-page="Steps">
+			<h2>How to review</h2>
+			<p class="section-intro">
+				Three rounds. First the four steps below, which are directions, not commitments. Then the two prototypes, and then Part 3, where a task tagged "after X1" waits for that prototype.
+				Click any sentence to leave a comment. Press <kbd>?</kbd> for the keys.
+			</p>
+		</section>
+
+		<section id="plain" class="part">
+			<p class="eyebrow">Part 1 · The plan in 4 steps</p>
+			<div class="phase" data-phase="L">
+				<div class="phase-header">
+					<div class="phase-number">L</div>
+					<div>
+						<h3>Four directions</h3>
+						<p>Accept means right direction. Reject means go another way, and say which in a note.</p>
+						<div class="phase-facts">
+							<span class="badge"><b>Takes</b>about 7 days</span>
+							<span class="badge"><b>Then</b>Part 2 prototypes</span>
+						</div>
+					</div>
+					<div class="phase-tools"></div>
+				</div>
+				<div class="phase-body">
+					<p class="outcome"><b>You get:</b> a Python editor a learner can drive with a finger, which still shows real code.</p>
+					<ul class="task-list">
+						<li class="task" data-task="L1">
+							<div class="task-copy"><span class="task-id">L1</span><b>Put the hard keys right above the keyboard.</b>
+								<span class="sum">A row of Tab, brackets, colon and arrows that rides on the keyboard.<span class="time">2 days · <a href="#p1">P1</a></span></span>
+								<dl class="facts">
+									<dt>Choice</dt><dd>One fixed row of keys first. Keys that change with what you are typing come later, if at all.</dd>
+									<dt>You see</dt><dd>Typing a full line without opening the keyboard's symbol page.</dd>
+									<dt>Risk</dt><dd>The bar could hide under or jump off the keyboard. X1 checks that first.</dd>
+								</dl></div>
+						</li>
+						<li class="task" data-task="L2">
+							<div class="task-copy"><span class="task-id">L2</span><b>Add lines by tapping, as with blocks.</b>
+								<span class="sum">The category column, a panel of ready lines, and a ring on each line number.<span class="time">2–3 days · <a href="#p2">P2</a></span></span>
+								<dl class="facts">
+									<dt>Choice</dt><dd>The ready lines come from the cheatsheet, so the two never disagree.</dd>
+									<dt>You see</dt><dd>Tap Motor, tap "spin", and a correct line appears at the cursor, indented right.</dd>
+								</dl></div>
+						</li>
+						<li class="task" data-task="L3">
+							<div class="task-copy"><span class="task-id">L3</span><b>Change a value by tapping it.</b>
+								<span class="sum">Numbers open the number pad, and choice words open the block-style choice bubble.<span class="time">1–2 days · <a href="#p3">P3</a></span></span>
+								<dl class="facts">
+									<dt>Choice</dt><dd>The same pad and bubble as on blocks, so nothing new to learn.</dd>
+									<dt>You see</dt><dd>Tap the 50 in <code>power=50</code>, type 70 on the pad, done.</dd>
+								</dl></div>
+						</li>
+						<li class="task" data-task="L4">
+							<div class="task-copy"><span class="task-id">L4</span><b>Make it look like the block editor.</b>
+								<span class="sum">Category colours on the lines, the warning sign for errors, and a View button for text size.<span class="time">1–2 days · <a href="#p4">P4</a></span></span>
+								<dl class="facts">
+									<dt>Choice</dt><dd>A thin coloured stripe per line, if X2 shows it reads well. Not a full tint.</dd>
+									<dt>Skip it</dt><dd>The editor still works, but stays a plain white page next to the bright block editor.</dd>
+								</dl></div>
+						</li>
+					</ul>
+				</div>
+			</div>
+		</section>
+
+		<section id="prototypes" class="part" data-page="Prototypes">
+			<p class="eyebrow">Part 2 · Prototypes</p>
+			<h2>Build these before deciding the details</h2>
+			<p class="section-intro">Two throwaway builds, each answering one question with a screenshot from the tablet. Accept means build it.</p>
+			<div class="phase" data-phase="X">
+				<div class="phase-header">
+					<div class="phase-number">X</div>
+					<div>
+						<h3>Two questions, two small builds</h3>
+						<p>The Part 3 tasks each one decides carry an "after X" tag until it is done.</p>
+						<div class="phase-facts">
+							<span class="badge"><b>Takes</b>1 day</span>
+							<span class="badge"><b>Then</b>P1 and P4, with evidence</span>
+						</div>
+					</div>
+					<div class="phase-tools"></div>
+				</div>
+				<div class="phase-body">
+					<p class="outcome"><b>You get:</b> proof that the key bar works with the real Android keyboard, and a look at coloured lines before committing to them.</p>
+					<ul class="task-list">
+						<li class="task" data-task="X1" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">X1</span><b>Does a key bar stay right on top of the Android keyboard?</b>
+								<span class="sum">A bare bar of keys pinned to the keyboard's top edge, in the app on your tablet.<span class="time">half a day</span></span>
+								<dl class="facts">
+									<dt>Build</dt><dd>One row of keys that follows the visible area (<code>visualViewport</code>) in a scratch copy of the line editor, installed on the SM-X510.</dd>
+									<dt>Measure</dt><dd>Tablet screenshots with the keyboard up. Pass: the bar touches the keyboard's top, keys type into the line, and the line being typed stays in view.</dd>
+									<dt>Decides</dt><dd><a href="#p1">P1.1</a>, <a href="#p1">P1.2</a></dd>
+								</dl></div>
+							<p class="evidence">On the SM-X510 with the Android keyboard up: the web view shrinks to 440px and the bar fills its bottom 56px, right on the keyboard's top. A real tap on ":" typed at the cursor and the keyboard stayed up. Screenshot: scratchpad tabkeys.png.</p>
+						</li>
+						<li class="task" data-task="X2">
+							<div class="task-copy"><span class="task-id">X2</span><b>Do coloured lines help, or just add noise?</b>
+								<span class="sum">Three cheatsheet programs shown plain, with a stripe per line, and with a light tint per line.<span class="time">half a day</span></span>
+								<dl class="facts">
+									<dt>Build</dt><dd>A CSS-only mock on the line editor, colouring each line by the category of its first call.</dd>
+									<dt>Measure</dt><dd>Side-by-side screenshots you pick from. Pass: one version reads better than plain.</dd>
+									<dt>Decides</dt><dd><a href="#p4">P4.1</a></dd>
+								</dl></div>
+						</li>
+					</ul>
+					<div class="gate">
+						<h4>Gate X · Pass when</h4>
+						<ul>
+							<li>Each accepted prototype has its screenshots in a reply on its task.</li>
+							<li>Every "after X" tag in Part 3 has turned green.</li>
+						</ul>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section id="details" class="part" data-page="Details">
+			<p class="eyebrow">Part 3 · The detailed draft</p>
+			<h2>Every task, with the exact choices</h2>
+			<p class="section-intro">The four steps as tasks. Each title is one change you can accept or reject on its own.</p>
+		</section>
+
+		<section id="p0" data-page="P0 Rules">
+			<div class="phase" data-phase="P0">
+				<div class="phase-header">
+					<div class="phase-number">P0</div>
+					<div>
+						<h3>Rules every task follows</h3>
+						<p>Not code. Each one is a rule the later phases assume.</p>
+					</div>
+					<div class="phase-tools"></div>
+				</div>
+				<div class="phase-body">
+					<ul class="task-list">
+						<li class="task" data-task="P0.1" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P0.1</span><b>Everything here is on only with the Simplified Menu.</b>
+								<span class="sum">Off, the line editor is exactly today's: no new keys, colours, rings or column.</span>
+								<dl class="facts">
+									<dt>Why</dt><dd>So you can switch any of it back if it turns out bad, without touching code.</dd>
+									<dt>Rec</dt><dd><span class="rec">Yes, as in the block editor.</span></dd>
+								</dl></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: Every look is a style under body.simplified, every handler checks the switch; with it off the editor is as before (Playwright: no column, no View, no margin, no stripes).</p>
+						</li>
+						<li class="task" data-task="P0.2" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P0.2</span><b>Decide which parts need a touch screen.</b>
+								<span class="sum">Some tools only make sense with a finger. The rest suit any simplified user.</span>
+								<ol class="options">
+									<li data-rec><b>Split</b>. The key bar and the number pad only on touch screens. The column, rings, colours and View for every simplified user.</li>
+									<li><b>All for all</b>. Every tool shows whenever Simplified is on, mouse or not.</li>
+								</ol></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: Split, as recommended: the key bar, number pad and choice bubble only on a touch screen (pointer: coarse); the rest for every simplified user.</p>
+						</li>
+					</ul>
+				</div>
+			</div>
+		</section>
+
+		<section id="p1" data-page="P1">
+			<div class="phase" data-phase="P1">
+				<div class="phase-header">
+					<div class="phase-number">P1</div>
+					<div>
+						<h3>Typing on a tablet</h3>
+						<p>The hard keys within reach, and fewer of them needed.</p>
+						<div class="phase-facts">
+							<span class="badge"><b>Takes</b>2 days</span>
+							<span class="badge"><b>After</b>X1</span>
+							<span class="badge"><b>Gate</b>a full line, no symbol page</span>
+						</div>
+					</div>
+					<div class="phase-tools"></div>
+				</div>
+				<div class="phase-body">
+					<p class="outcome"><b>You get:</b> a key bar on the keyboard and a completion list big enough to tap.</p>
+					<p>Today CodeMirror already keeps the indent on Enter and adds one after a colon. Its completion list has small rows, and nothing on screen gives Tab or the symbols.</p>
+					<ul class="task-list">
+						<li class="task" data-task="P1.1" data-needs="X1" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P1.1</span><b>Add a code key bar above the keyboard.</b>
+								<span class="sum">Shown while the code is being typed on a touch screen, gone when the keyboard closes.</span>
+								<ol class="options">
+									<li data-rec><b>One fixed row</b>. Tab, Untab, <code>( ) : = " , . #</code>, ← →. Simple and the same every time.</li>
+									<li><b>Changes with context</b>. After <code>robot.</code> it shows that device's commands. More useful, about 2 more days.</li>
+								</ol></div>
+							<p class="evidence">One fixed row, as recommended: Tab, Untab, ( ) : = " , . # _ and arrows, on touch screens with Simplified on. Checked on the tablet.</p>
+						</li>
+						<li class="task" data-task="P1.2" data-needs="X1" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P1.2</span><b>Keep the line being typed above the keyboard and bar.</b>
+								<span class="sum">The editor scrolls so the cursor's line never hides behind them.</span></div>
+							<p class="evidence">The editor scrolls the cursor's line above the bar; a tap in the code places the cursor where the finger was (Android put it at the program's start for a tap past a line's end).</p>
+						</li>
+						<li class="task" data-task="P1.3" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P1.3</span><b>Make the completion list tappable, and fill in arguments.</b>
+								<span class="sum">Rows tall enough for a finger. Picking <code>drive</code> writes <code>drive(power=50)</code> with the 50 selected.</span></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: Completion rows 40px tall in simplified; the API completions already fill in arguments (power=50).</p>
+						</li>
+					</ul>
+					<div class="gate">
+						<h4>Gate P1 · Pass when</h4>
+						<ul>
+							<li>On the tablet, <code>while True:</code> plus an indented <code>robot.drive(power=50)</code> can be typed without opening the keyboard's symbol page.</li>
+							<li>Simplified off: no key bar, completion as today.</li>
+						</ul>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section id="p2" data-page="P2">
+			<div class="phase" data-phase="P2">
+				<div class="phase-header">
+					<div class="phase-number">P2</div>
+					<div>
+						<h3>Adding code without typing</h3>
+						<p>The block editor's category column and rings, writing Python instead of blocks.</p>
+						<div class="phase-facts">
+							<span class="badge"><b>Takes</b>2–3 days</span>
+							<span class="badge"><b>After</b>P0</span>
+							<span class="badge"><b>Gate</b>a program by taps only</span>
+						</div>
+					</div>
+					<div class="phase-tools"></div>
+				</div>
+				<div class="phase-body">
+					<p class="outcome"><b>You get:</b> tap a category, tap a line, and correct Python lands at the cursor.</p>
+					<ul class="task-list">
+						<li class="task" data-task="P2.1" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P2.1</span><b>Add the category column with a panel of ready lines.</b>
+								<span class="sum">The same column and panel as the blocks, filled from the cheatsheet's Python. A tap inserts the line, indented to fit.</span></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: Category column and panels of ready lines from the blocks' own Python (Playwright: Motor 7, Drivetrain 8, Flow 6 lines...). A tap puts it in at the cursor, indented; a loop or if leaves the cursor on its pass.</p>
+						</li>
+						<li class="task" data-task="P2.2" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P2.2</span><b>Add a ring on each line number.</b>
+								<span class="sum">Insert above or below, Duplicate, Delete, Move up or down, Comment out, Indent or Outdent.</span></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: A tap on a line number opens a ring: Add Above, Add Below, Copy, Up, Down, Comment, Delete.</p>
+						</li>
+						<li class="task" data-task="P2.3" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P2.3</span><b>Open Devices from the Python editor too.</b>
+								<span class="sum">The same dialog, adding the device's setup line at the top of the file.</span>
+								<ol class="options">
+									<li data-rec><b>Adds lines only</b>. Each new device writes its line once. Editing it after is by hand.</li>
+									<li><b>Owns the setup lines</b>. The dialog rewrites them to match, which can undo hand edits. About 2 more days.</li>
+								</ol></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: Adds lines only, as recommended: a Devices group in the column adds a device line under the set-up (ports counted up).</p>
+						</li>
+						<li class="task" data-task="P2.4" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P2.4</span><b>Show a hint in an empty program.</b>
+								<span class="sum">"Tap a category to add your first line", gone once there is code.</span></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: "Tap a category to add your first line" while the program is only its first line.</p>
+						</li>
+					</ul>
+					<div class="gate">
+						<h4>Gate P2 · Pass when</h4>
+						<ul>
+							<li>A program that drives, waits and brakes, inside a loop, can be made with taps only, and Issues shows no errors.</li>
+						</ul>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section id="p3" data-page="P3">
+			<div class="phase" data-phase="P3">
+				<div class="phase-header">
+					<div class="phase-number">P3</div>
+					<div>
+						<h3>Changing values by tapping</h3>
+						<p>The number pad and the choice bubble, on words in the code.</p>
+						<div class="phase-facts">
+							<span class="badge"><b>Takes</b>1–2 days</span>
+							<span class="badge"><b>After</b>P0</span>
+							<span class="badge"><b>Gate</b>change a value, no keyboard</span>
+						</div>
+					</div>
+					<div class="phase-tools"></div>
+				</div>
+				<div class="phase-body">
+					<p class="outcome"><b>You get:</b> change <code>50</code> or <code>forward</code> in a line without the keyboard.</p>
+					<ul class="task-list">
+						<li class="task" data-task="P3.1" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P3.1</span><b>Open the number pad on a tapped number.</b>
+								<span class="sum">The block editor's pad, with the minus, editing that number in place.</span></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: Tap a number: the number pad over it, no keyboard (Playwright: 50 to -70).</p>
+						</li>
+						<li class="task" data-task="P3.2" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P3.2</span><b>Open the choice bubble on a tapped choice word.</b>
+								<span class="sum">Device names, <code>True</code>/<code>False</code>, button letters, light names: the block dropdown's bubble of choices.</span></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: Tap True/False or a device name with others of its kind: the block-style bubble of choices.</p>
+						</li>
+						<li class="task" data-task="P3.3" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P3.3</span><b>Open a line's ring on a hold, as on blocks.</b>
+								<span class="sum">Holding anywhere on a line opens the same ring as its line number.</span>
+								<dl class="facts">
+									<dt>Instead</dt><dd>The ring only on the line number, if holding fights the editor's own text selection (R3).</dd>
+								</dl></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: A press held on a line opens its ring (touch screens). Not yet checked on the tablet.</p>
+						</li>
+					</ul>
+					<div class="gate">
+						<h4>Gate P3 · Pass when</h4>
+						<ul>
+							<li>On the tablet, <code>power=50</code> becomes <code>power=-70</code> and <code>left</code> becomes <code>right</code> without the keyboard appearing.</li>
+						</ul>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section id="p4" data-page="P4">
+			<div class="phase" data-phase="P4">
+				<div class="phase-header">
+					<div class="phase-number">P4</div>
+					<div>
+						<h3>A look that matches the blocks</h3>
+						<p>The same colours, signs and controls as the block editor.</p>
+						<div class="phase-facts">
+							<span class="badge"><b>Takes</b>1–2 days</span>
+							<span class="badge"><b>After</b>X2</span>
+							<span class="badge"><b>Gate</b>screenshots side by side</span>
+						</div>
+					</div>
+					<div class="phase-tools"></div>
+				</div>
+				<div class="phase-body">
+					<p class="outcome"><b>You get:</b> the Python editor looks like part of the same app as the blocks.</p>
+					<ul class="task-list">
+						<li class="task" data-task="P4.1" data-needs="X2" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P4.1</span><b>Colour each line by its category.</b>
+								<span class="sum">Motor lines red, Flow lines gold, and so on, as the blocks are.</span>
+								<ol class="options">
+									<li data-rec><b>Stripe</b>. A thin coloured bar at each line's left edge.</li>
+									<li><b>Tint</b>. A light wash of the colour over the whole line.</li>
+									<li><b>None</b>. Keep the lines white.</li>
+								</ol></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: Stripe, as recommended (no X2 build): 4px in the category colour at each line's left.</p>
+						</li>
+						<li class="task" data-task="P4.2" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P4.2</span><b>Draw each indented body like a C-block's mouth.</b>
+								<span class="sum">A soft guide down the left of a loop's or if's body, in that block's colour.</span></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: A soft gold guide per step in, down bodies.</p>
+						</li>
+						<li class="task" data-task="P4.3" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P4.3</span><b>Mark error lines with the blocks' warning sign.</b>
+								<span class="sum">In the gutter, in place of the red dot. Tapping it opens Issues with that line first.</span></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: The purple warning sign in the gutter; a tap opens Issues with that line's issues first.</p>
+						</li>
+						<li class="task" data-task="P4.4" data-done="2026-11-26">
+							<div class="task-copy"><span class="task-id">P4.4</span><b>Add the View button for text size.</b>
+								<span class="sum">Bottom right, as on blocks. Zoom In and Zoom Out set the text from 14 to 28px, kept for next time.</span></div>
+							<p class="evidence">Done in a3a0efa, 5c0cff8: View button bottom right: Bigger / Smaller, 14 to 28px, kept for next time.</p>
+						</li>
+					</ul>
+					<div class="gate">
+						<h4>Gate P4 · Pass when</h4>
+						<ul>
+							<li>Screenshots of the same program in blocks and in Python, side by side, read as one app.</li>
+						</ul>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section id="risks" data-page="Wrap-up">
+			<h2>Risks, ranked</h2>
+			<ul class="task-list">
+				<li class="task" data-task="R1">
+					<div class="task-copy"><span class="task-id">R1</span><b>The Android keyboard hides the key bar or the line being typed.</b>
+						<small>X1 measures it on your tablet before P1 is built. Fallback: the bar sits at the top of the editor instead.</small></div>
+				</li>
+				<li class="task" data-task="R2">
+					<div class="task-copy"><span class="task-id">R2</span><b>Learners tap code in and stop reading it.</b>
+						<small>Inserted lines are plain text with the cursor left in them, and P1 still teaches typing.</small></div>
+				</li>
+				<li class="task" data-task="R3">
+					<div class="task-copy"><span class="task-id">R3</span><b>A hold on a line fights the editor's own text selection.</b>
+						<small>Fallback in P3.3: the ring only from the line number.</small></div>
+				</li>
+			</ul>
+			<p class="section-intro">Accept a risk to say "understood, proceed". Reject to ask for a fix before work starts, and name it in the note.</p>
+		</section>
+
+		<section id="schedule">
+			<h2>Order and estimates</h2>
+			<table>
+				<thead><tr><th>Step</th><th>Phase</th><th>Estimate</th><th>Can overlap with</th></tr></thead>
+				<tbody>
+					<tr><td>1</td><td>P0 rules, X1 and X2</td><td>1 day</td><td>—</td></tr>
+					<tr><td>2</td><td>P1 typing</td><td>2 days</td><td>P4</td></tr>
+					<tr><td>3</td><td>P2 adding code</td><td>2–3 days</td><td>P3</td></tr>
+					<tr><td>4</td><td>P3 tap to change</td><td>1–2 days</td><td>P2</td></tr>
+					<tr><td>5</td><td>P4 look</td><td>1–2 days</td><td>P1</td></tr>
+				</tbody>
+			</table>
+			<p class="section-intro">About 7 days with the overlaps. The key bar on the tablet comes first, around day 3.</p>
+		</section>
+
+		<footer>
+			Line editor on a tablet · revision 1 · Decisions are saved next to this file when served by the plan server, otherwise in this browser only.
+		</footer>
+	</main>
+	</div>
+
+	<button type="button" class="cmt-hint" id="cmtHint" hidden>Comment</button>
+	<div class="drawer" id="cmtDrawer" hidden></div>
+
+	<div class="help" id="help" hidden>
+		<b>Keys</b>
+		<table>
+			<tr><td><kbd>j</kbd> / <kbd>k</kbd></td><td>next / previous task</td></tr>
+			<tr><td><kbd>a</kbd> <kbd>r</kbd> <kbd>h</kbd> <kbd>p</kbd> <kbd>q</kbd></td><td>accept / reject / hold / prototype first / clarify (again to clear)</td></tr>
+			<tr><td>Pick one</td><td>on a task with options, click the option you want; it counts as accepting that option</td></tr>
+			<tr><td><kbd>n</kbd></td><td>write a note (<kbd>Esc</kbd> leaves it)</td></tr>
+			<tr><td><kbd>m</kbd></td><td>comment on this task (or click any text, then "Comment")</td></tr>
+			<tr><td><kbd>u</kbd></td><td>jump to next undecided</td></tr>
+			<tr><td><kbd>d</kbd> / <kbd>D</kbd></td><td>show details for this task / for every task</td></tr>
+			<tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>filter chips, left to right</td></tr>
+			<tr><td><kbd>c</kbd></td><td>collapse / expand current phase</td></tr>
+			<tr><td><kbd>?</kbd></td><td>this box</td></tr>
+		</table>
+	</div>
+
+	<!-- ===================================================== plan-review runtime. Copy byte for byte. -->
+	<script>
+	(function () {
+		'use strict';
+		const root = document.documentElement;
+		const PLAN_ID = root.dataset.planId || location.pathname.split('/').pop().replace(/\.html?$/, '');
+		const REV = Number(root.dataset.revision || 1);
+		const LEGACY_KEY = root.dataset.legacyKey || '';
+		const KEY = 'plan-review:' + PLAN_ID;
+		const TITLE = (document.getElementById('docTitle') || {}).textContent || document.title;
+		const tasks = Array.from(document.querySelectorAll('.task[data-task]'));
+		let state = { planId: PLAN_ID, revision: REV, updated: '', tasks: {}, comments: [] };
+		const DECISIONS = [['accept', 'Accept', 'Build it as written'], ['reject', 'Reject', 'Drop it or do it differently (say which in the note)'], ['hold', 'Hold', 'Not now, keep it on the list'], ['prototype', 'Prototype', 'Build a throwaway prototype first, then decide'], ['clarify', 'Clarify', 'Explain this more before I decide (say what in the note)']];
+		function commentsOf(obj) { return obj && Array.isArray(obj.comments) ? obj.comments.filter(c => c && c.id) : []; }
+		let backend = 'browser';   // 'file' once the plan server answers
+		let fileRel = '';
+		let cur = -1;
+		let filter = 'all';
+
+		// ---------- persistence ----------
+		function normalise(obj) {
+			if (!obj || typeof obj !== 'object') return {};
+			const t = obj.tasks && typeof obj.tasks === 'object' ? obj.tasks : obj; // legacy shape: flat {id:{decision,note}}
+			const out = {};
+			Object.keys(t).forEach(id => { if (t[id] && typeof t[id] === 'object') out[id] = t[id]; });
+			return out;
+		}
+		function loadBrowser() {
+			let t = {}, c = [];
+			try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); t = normalise(o); c = commentsOf(o); } catch (e) {}
+			if (!Object.keys(t).length && LEGACY_KEY) {
+				try { t = normalise(JSON.parse(localStorage.getItem(LEGACY_KEY) || 'null')); } catch (e) {}
+			}
+			state.comments = c;
+			return t;
+		}
+		let saveTimer = 0;
+		function save() {
+			state.updated = new Date().toISOString();
+			state.revision = REV;
+			try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+			if (backend === 'file') {
+				clearTimeout(saveTimer);
+				saveTimer = setTimeout(async () => {
+					try {
+						const r = await fetch('/api/review?f=' + encodeURIComponent(fileRel), {
+							method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state)
+						});
+						setSaveState(r.ok ? 'file' : 'error');
+					} catch (e) { setSaveState('error'); }
+				}, 250);
+			}
+		}
+		function setSaveState(kind) {
+			const el = document.getElementById('saveState');
+			if (!el) return;
+			el.className = 'save-state ' + kind;
+			el.textContent = kind === 'file' ? 'saved to .plan-review/' : kind === 'error' ? 'save failed (server gone?)' : 'saved in this browser';
+		}
+		async function connect() {
+			if (!/^https?:$/.test(location.protocol) || !location.pathname.startsWith('/p/')) return;
+			try {
+				const ping = await fetch('/api/ping', { cache: 'no-store' });
+				const j = await ping.json();
+				if (!j || !j.planReview) return;
+				fileRel = decodeURIComponent(location.pathname.slice(3));
+				const r = await fetch('/api/review?f=' + encodeURIComponent(fileRel), { cache: 'no-store' });
+				const data = r.ok ? await r.json() : null;
+				backend = 'file';
+				const fromFile = normalise(data), fileComments = commentsOf(data);
+				if (Object.keys(fromFile).length || fileComments.length) { state.tasks = fromFile; state.comments = fileComments; }
+				else if (Object.keys(state.tasks).length || state.comments.length) save(); // first run through the server: push browser state into the file
+				setSaveState('file');
+				tasks.forEach(render); renderComments(); summary();
+			} catch (e) { /* no server: stay in browser mode */ }
+		}
+
+		// ---------- rendering ----------
+		function titleOf(task) {
+			const b = task.querySelector('.task-copy b');
+			return b ? b.textContent.trim() : task.textContent.trim().slice(0, 80);
+		}
+		function rec(id) { return state.tasks[id] || (state.tasks[id] = {}); }
+		function render(task) {
+			const id = task.dataset.task;
+			const r = state.tasks[id] || {};
+			task.dataset.decision = r.decision || '';
+			task.querySelectorAll('.decide button[data-d]').forEach(btn => btn.classList.toggle('on', btn.dataset.d === r.decision));
+			task.querySelectorAll('.choose button[data-opt]').forEach(btn => btn.classList.toggle('on', btn.dataset.opt === r.choice));
+			task.querySelectorAll('.task-copy ol.options > li').forEach((li, i) => li.classList.toggle('picked', optKey(li, i) === r.choice));
+			const note = task.querySelector('.note');
+			if (note && note.value !== (r.note || '')) note.value = r.note || '';
+			let reply = task.querySelector('.reply');
+			if (r.reply) {
+				if (!reply) { reply = document.createElement('p'); reply.className = 'reply'; task.appendChild(reply); }
+				reply.textContent = '';
+				const b = document.createElement('b'); b.textContent = 'Reply' + (r.replyRevision ? ' (r' + r.replyRevision + ')' : '');
+				reply.append(b, document.createTextNode(r.reply));
+			} else if (reply) reply.remove();
+		}
+		// options: <ol class="options"><li data-opt="a" data-rec><b>Label</b> what it means</li>…</ol>
+		function optKey(li, i) { return li.dataset.opt || String.fromCharCode(97 + i); }
+		function optLabel(li) { const b = li.querySelector('b'); return (b ? b.textContent : li.textContent).trim(); }
+		function setChoice(task, key) {
+			const r = rec(task.dataset.task);
+			r.choice = (r.choice === key) ? '' : key;
+			// picking an option is a decision: take this one
+			if (r.choice && (!r.decision || r.decision === 'reject')) r.decision = 'accept';
+			r.decidedRevision = REV;
+			save(); render(task); summary();
+		}
+		function choiceText(task, key) {
+			const lis = Array.from(task.querySelectorAll('.task-copy ol.options > li'));
+			const i = lis.findIndex((li, j) => optKey(li, j) === key);
+			return i < 0 ? key : key + ') ' + lis[i].textContent.replace(/\s+/g, ' ').trim();
+		}
+		function setDecision(task, d) {
+			const r = rec(task.dataset.task);
+			r.decision = (r.decision === d) ? '' : d;
+			r.decidedRevision = REV;
+			save(); render(task); summary();
+		}
+		tasks.forEach(task => {
+			const copy = task.querySelector('.task-copy');
+			const idEl = task.querySelector('.task-id');
+			if (task.dataset.changed && copy) {
+				const tag = document.createElement('span');
+				tag.className = 'tag ' + (task.dataset.changed === 'new' ? 'new' : 'changed');
+				tag.textContent = (task.dataset.changed === 'new' ? 'new in r' : 'changed in r') + REV;
+				(idEl || copy).insertAdjacentElement('afterend', tag);
+			}
+			if (task.dataset.done !== undefined && copy) {
+				const tag = document.createElement('span');
+				tag.className = 'tag done';
+				tag.textContent = 'done' + (task.dataset.done ? ' ' + task.dataset.done : '');
+				(idEl || copy).insertAdjacentElement('afterend', tag);
+			}
+			// data-needs="X1 X2": this decision waits on those prototype tasks
+			if (task.dataset.needs && copy) {
+				task.dataset.needs.split(/\s+/).filter(Boolean).reverse().forEach(pid => {
+					const tag = document.createElement('a');
+					tag.className = 'tag needs'; tag.dataset.needs = pid; tag.href = '#' + pid; tag.textContent = 'after ' + pid;
+					tag.title = 'Decide after prototype ' + pid + ' reports';
+					tag.addEventListener('click', e => { const p = document.querySelector('.task[data-task="' + pid + '"]'); if (p) { e.preventDefault(); focusTask(tasks.indexOf(p)); } });
+					(idEl || copy).insertAdjacentElement('afterend', tag);
+				});
+			}
+			const wrap = document.createElement('div');
+			wrap.className = 'decide';
+			DECISIONS.forEach(([d, label, title]) => {
+				const b = document.createElement('button');
+				b.type = 'button'; b.dataset.d = d; b.tabIndex = -1; b.title = title;
+				b.textContent = label;
+				b.addEventListener('click', () => { focusTask(tasks.indexOf(task), false); setDecision(task, d); });
+				wrap.appendChild(b);
+			});
+			task.appendChild(wrap);
+			const opts = Array.from(task.querySelectorAll('.task-copy ol.options > li'));
+			if (opts.length) {
+				const choose = document.createElement('div');
+				choose.className = 'choose';
+				const lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = 'Pick one:';
+				choose.appendChild(lbl);
+				opts.forEach((li, i) => {
+					const b = document.createElement('button');
+					b.type = 'button'; b.dataset.opt = optKey(li, i); b.tabIndex = -1;
+					b.title = li.textContent.replace(/\s+/g, ' ').trim();
+					b.textContent = optKey(li, i).toUpperCase() + ' · ' + optLabel(li);
+					if (li.dataset.rec !== undefined) { const st = document.createElement('span'); st.className = 'star'; st.textContent = '★'; st.title = 'Recommended'; b.appendChild(st); }
+					b.addEventListener('click', () => { focusTask(tasks.indexOf(task), false); setChoice(task, b.dataset.opt); });
+					choose.appendChild(b);
+				});
+				task.appendChild(choose);
+			}
+			const note = document.createElement('textarea');
+			note.className = 'note'; note.rows = 1;
+			note.placeholder = 'Note (optional): why, or what instead';
+			note.addEventListener('input', () => { rec(task.dataset.task).note = note.value; save(); });
+			note.addEventListener('focus', () => focusTask(tasks.indexOf(task), false));
+			task.appendChild(note);
+			task.addEventListener('click', e => { if (e.target === task || e.target.closest('.task-copy')) focusTask(tasks.indexOf(task), false); });
+			// details: long text (small / .facts) folds away in compact mode; the title toggles it
+			if (task.querySelector('.task-copy small, .task-copy .facts')) {
+				task.classList.add('has-details');
+				const title = task.querySelector('.task-copy > b');
+				if (title) title.addEventListener('click', e => { e.stopPropagation(); task.classList.toggle('open'); focusTask(tasks.indexOf(task), false); });
+			}
+		});
+
+		// ---------- compact mode ----------
+		const DETAILS_KEY = 'plan-review:details';
+		let showDetails = false;
+		try { showDetails = localStorage.getItem(DETAILS_KEY) === 'shown'; } catch (e) {}
+		function applyDetails() {
+			document.body.classList.toggle('compact', !showDetails);
+			const b = document.getElementById('detailsBtn');
+			if (b) b.classList.toggle('on', showDetails);
+			try { localStorage.setItem(DETAILS_KEY, showDetails ? 'shown' : 'hidden'); } catch (e) {}
+		}
+		function toggleDetails() { showDetails = !showDetails; if (showDetails) tasks.forEach(t => t.classList.remove('open')); applyDetails(); }
+		applyDetails();
+
+		// ---------- phases ----------
+		const phases = Array.from(document.querySelectorAll('.phase[data-phase]'));
+		function collapseBtn(phase) { return phase.querySelector('.phase-tools button[data-collapse]'); }
+		phases.forEach(phase => {
+			const tools = phase.querySelector('.phase-tools');
+			if (!tools) return;
+			const list = Array.from(phase.querySelectorAll('.task[data-task]'));
+			const mk = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); return b; };
+			const col = mk('Collapse', () => { phase.classList.toggle('collapsed'); col.textContent = phase.classList.contains('collapsed') ? 'Expand' : 'Collapse'; });
+			col.dataset.collapse = '1';
+			tools.append(
+				mk('Accept remaining', () => { list.forEach(t => { const r = rec(t.dataset.task); if (!r.decision) { r.decision = 'accept'; r.decidedRevision = REV; } }); save(); list.forEach(render); summary(); }),
+				mk('Clear phase', () => { list.forEach(t => { rec(t.dataset.task).decision = ''; }); save(); list.forEach(render); summary(); }),
+				col
+			);
+		});
+
+		// ---------- filters ----------
+		const FILTERS = [
+			['all', 'All', () => true],
+			['undecided', 'Undecided', t => !(state.tasks[t.dataset.task] || {}).decision],
+			['accept', 'Accepted', t => (state.tasks[t.dataset.task] || {}).decision === 'accept'],
+			['hold', 'Hold', t => (state.tasks[t.dataset.task] || {}).decision === 'hold'],
+			['reject', 'Rejected', t => (state.tasks[t.dataset.task] || {}).decision === 'reject'],
+			['prototype', 'Prototype first', t => (state.tasks[t.dataset.task] || {}).decision === 'prototype'],
+			['clarify', 'Clarify', t => (state.tasks[t.dataset.task] || {}).decision === 'clarify'],
+			['chose', 'Picked an option', t => !!(state.tasks[t.dataset.task] || {}).choice],
+			['waits', 'Waits on a prototype', t => t.classList.contains('waits')],
+			['ready', 'Ready to decide', t => !t.classList.contains('waits') && !(state.tasks[t.dataset.task] || {}).decision],
+			['changed', 'Changed in r' + REV, t => !!t.dataset.changed],
+			['replied', 'Has reply', t => !!(state.tasks[t.dataset.task] || {}).reply],
+			['done', 'Done', t => t.dataset.done !== undefined],
+			['notdone', 'Not done', t => t.dataset.done === undefined]
+		];
+		const bar = document.getElementById('filterBar');
+		function applyFilter() {
+			const f = FILTERS.find(x => x[0] === filter) || FILTERS[0];
+			tasks.forEach(t => { t.hidden = !f[2](t); });
+			phases.forEach(p => { const vis = Array.from(p.querySelectorAll('.task[data-task]')).some(t => !t.hidden); p.style.display = vis ? '' : 'none'; });
+			document.querySelectorAll('section').forEach(s => {
+				const inner = s.querySelectorAll('.task[data-task]');
+				if (inner.length) s.style.display = Array.from(inner).some(t => !t.hidden) ? '' : 'none';
+			});
+			if (bar) bar.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.f === filter));
+			if (pagers.length) renderPagers();
+		}
+		function renderFilterBar() {
+			if (!bar) return;
+			const anyChanged = tasks.some(t => t.dataset.changed);
+			const anyDone = tasks.some(t => t.dataset.done !== undefined);
+			const anyReply = tasks.some(t => (state.tasks[t.dataset.task] || {}).reply);
+			bar.textContent = '';
+			const lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = 'Show'; bar.appendChild(lbl);
+			FILTERS.forEach(([k, label, fn]) => {
+				if (k === 'changed' && !anyChanged) return;
+				if ((k === 'done' || k === 'notdone') && !anyDone) return;
+				if (k === 'replied' && !anyReply) return;
+				const count = tasks.filter(fn).length;
+				if (!count && k !== 'all' && k !== 'undecided' && k !== filter) return; // empty chips are noise
+				const c = document.createElement('button');
+				c.type = 'button'; c.className = 'chip' + (k === filter ? ' on' : ''); c.dataset.f = k;
+				c.textContent = label;
+				const n = document.createElement('span'); n.className = 'n'; n.textContent = count; c.appendChild(n);
+				c.addEventListener('click', () => { filter = k; applyFilter(); });
+				bar.appendChild(c);
+			});
+		}
+
+		// ---------- summary ----------
+		function phaseOf(t) {
+			const p = t.closest('.phase[data-phase]');
+			return p ? p.dataset.phase : t.dataset.task.replace(/[\d.].*$/, '');
+		}
+		function summary() {
+			let a = 0, r = 0, h = 0, p = 0, d = 0, q = 0;
+			tasks.forEach(t => {
+				const dec = (state.tasks[t.dataset.task] || {}).decision;
+				if (dec === 'accept') a++; else if (dec === 'reject') r++; else if (dec === 'hold') h++; else if (dec === 'prototype') p++; else if (dec === 'clarify') q++;
+				if (t.dataset.done !== undefined) d++;
+			});
+			const n = tasks.length || 1;
+			const pt = document.getElementById('progressText');
+			if (pt) pt.textContent = `${a + r + h + p + q} / ${tasks.length} decided · ${a} accepted · ${h} hold · ${p} prototype · ${r} rejected` + (q ? ` · ${q} clarify` : '') + (d ? ` · ${d} done` : '');
+			const w = (id, v) => { const el = document.getElementById(id); if (el) el.style.width = (100 * v / n) + '%'; };
+			w('fillAccept', a); w('fillHold', h); w('fillProto', p); w('fillReject', r); w('fillDone', d);
+			const cb = document.getElementById('commentsBtn');
+			if (cb) cb.textContent = `Comments (${state.comments.filter(c => c.status !== 'resolved').length})`;
+			// prototype status on "after X" tags
+			tasks.forEach(t => {
+				if (!t.dataset.needs) return;
+				let waiting = false;
+				t.querySelectorAll('.tag.needs').forEach(tag => {
+					const p = document.querySelector('.task[data-task="' + tag.dataset.needs + '"]');
+					const dec = p ? (state.tasks[p.dataset.task] || {}).decision : '';
+					const done = p && p.dataset.done !== undefined;
+					tag.className = 'tag needs' + (done ? ' ok' : dec === 'reject' ? ' skip' : '');
+					tag.textContent = done ? tag.dataset.needs + ' done' : dec === 'reject' ? tag.dataset.needs + ' skipped' : 'after ' + tag.dataset.needs;
+					if (!done && dec !== 'reject') waiting = true;
+				});
+				t.classList.toggle('waits', waiting);
+			});
+			const dt = document.getElementById('doneTrack'); if (dt) dt.hidden = !d;
+			document.querySelectorAll('nav a[data-phase]').forEach(link => {
+				const list = tasks.filter(t => phaseOf(t) === link.dataset.phase);
+				const done = list.filter(t => (state.tasks[t.dataset.task] || {}).decision).length;
+				const cnt = link.querySelector('.cnt');
+				if (cnt) { cnt.textContent = `${done}/${list.length}`; cnt.classList.toggle('all', done === list.length && list.length > 0); }
+			});
+			renderFilterBar(); applyFilter();
+		}
+
+		// ---------- pages: main > * with data-page starts a page; following siblings join it ----------
+		const mainRoot = document.querySelector('main');
+		const pages = [];
+		if (mainRoot) {
+			let curPage = null;
+			Array.from(mainRoot.children).forEach(el => {
+				if (el.dataset.page !== undefined || !curPage) { curPage = { title: el.dataset.page || 'Start', nodes: [] }; pages.push(curPage); }
+				curPage.nodes.push(el);
+			});
+		}
+		const PAGE_KEY = 'plan-review:page:' + PLAN_ID;
+		let page = 0;
+		const pagers = [];
+		function pageOf(el) {
+			const top = pages.findIndex(p => p.nodes.some(n => n === el || n.contains(el)));
+			return top;
+		}
+		function showPage(i, scrollTop) {
+			if (pages.length < 2) return;
+			page = Math.max(0, Math.min(pages.length - 1, i));
+			pages.forEach((p, idx) => p.nodes.forEach((n, j) => { n.classList.toggle('pg-hidden', idx !== page); n.classList.toggle('pg-first', j === 0); }));
+			try { localStorage.setItem(PAGE_KEY, String(page)); } catch (e) {}
+			if (location.hash !== '#page-' + (page + 1)) history.replaceState(null, '', '#page-' + (page + 1));
+			renderPagers();
+			if (scrollTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+		}
+		function showPageOf(el) { const i = pageOf(el); if (i >= 0 && i !== page) showPage(i, false); }
+		function pageUndecided(p) { return tasks.filter(t => p.nodes.some(n => n.contains(t)) && !(state.tasks[t.dataset.task] || {}).decision && !t.hidden).length; }
+		function pageVisibleTasks(p) { return tasks.filter(t => p.nodes.some(n => n.contains(t)) && !t.hidden).length; }
+		function pageHasTasks(p) { return tasks.some(t => p.nodes.some(n => n.contains(t))); }
+		function renderPagers() {
+			pagers.forEach(pg => {
+				pg.textContent = '';
+				const prev = document.createElement('button'); prev.type = 'button'; prev.textContent = '‹ Prev'; prev.disabled = page === 0; prev.addEventListener('click', () => showPage(page - 1, true));
+				const list = document.createElement('div'); list.className = 'pages';
+				pages.forEach((p, i) => {
+					const b = document.createElement('button'); b.type = 'button'; b.title = p.title;
+					b.className = (i === page ? 'cur' : '') + (pageHasTasks(p) && !pageVisibleTasks(p) ? ' empty' : '');
+					b.textContent = i === page ? (i + 1) + ' · ' + p.title : String(i + 1);
+					const u = pageUndecided(p);
+					if (u) { const n = document.createElement('span'); n.className = 'n'; n.textContent = u; b.appendChild(n); }
+					b.addEventListener('click', () => showPage(i, true));
+					list.appendChild(b);
+				});
+				const next = document.createElement('button'); next.type = 'button'; next.textContent = 'Next ›'; next.disabled = page === pages.length - 1; next.addEventListener('click', () => showPage(page + 1, true));
+				pg.append(prev, list, next);
+				if (page < pages.length - 1) { const nt = document.createElement('span'); nt.className = 'next-title'; nt.textContent = 'Next: ' + pages[page + 1].title; pg.appendChild(nt); }
+			});
+		}
+		if (mainRoot && pages.length > 1) {
+			const top = document.createElement('nav'); top.className = 'pager'; top.setAttribute('aria-label', 'Pages');
+			const bottom = document.createElement('nav'); bottom.className = 'pager bottom'; bottom.setAttribute('aria-label', 'Pages');
+			mainRoot.insertAdjacentElement('afterbegin', top); mainRoot.appendChild(bottom);
+			pagers.push(top, bottom);
+		}
+		function onHash() {
+			const h = decodeURIComponent(location.hash.slice(1));
+			if (!h) return;
+			const m = h.match(/^page-(\d+)$/);
+			if (m) { showPage(Number(m[1]) - 1, true); return; }
+			const el = document.getElementById(h);
+			if (el) { showPageOf(el); el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+		}
+		window.addEventListener('hashchange', onHash);
+
+		// ---------- navigation + keys ----------
+		function visibleTasks() { return tasks.filter(t => !t.hidden); }
+		function focusTask(i, scroll) {
+			if (cur >= 0 && tasks[cur]) tasks[cur].classList.remove('cur');
+			cur = i;
+			const t = tasks[cur];
+			if (!t) return;
+			t.classList.add('cur');
+			showPageOf(t);
+			const ph = t.closest('.phase');
+			if (ph && ph.classList.contains('collapsed')) { const b = collapseBtn(ph); if (b) b.click(); }
+			if (scroll !== false) t.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		}
+		function step(delta) {
+			const vis = visibleTasks(); if (!vis.length) return;
+			let i = vis.indexOf(tasks[cur]);
+			i = i < 0 ? (delta > 0 ? 0 : vis.length - 1) : Math.min(vis.length - 1, Math.max(0, i + delta));
+			focusTask(tasks.indexOf(vis[i]));
+		}
+		function nextUndecided() {
+			const vis = visibleTasks();
+			const start = Math.max(0, vis.indexOf(tasks[cur]) + 1);
+			const order = vis.slice(start).concat(vis.slice(0, start));
+			const t = order.find(x => !(state.tasks[x.dataset.task] || {}).decision);
+			if (t) focusTask(tasks.indexOf(t));
+		}
+		const help = document.getElementById('help');
+		document.addEventListener('keydown', e => {
+			const inField = /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+			if (inField) { if (e.key === 'Escape') e.target.blur(); return; }
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			const t = tasks[cur];
+			switch (e.key) {
+				case 'j': case 'ArrowDown': step(1); break;
+				case 'k': case 'ArrowUp': step(-1); break;
+				case ']': case 'ArrowRight': showPage(page + 1, true); break;
+				case '[': case 'ArrowLeft': showPage(page - 1, true); break;
+				case 'a': if (t) setDecision(t, 'accept'); break;
+				case 'r': if (t) setDecision(t, 'reject'); break;
+				case 'h': if (t) setDecision(t, 'hold'); break;
+				case 'p': if (t) setDecision(t, 'prototype'); break;
+				case 'q': if (t) { setDecision(t, 'clarify'); if ((state.tasks[t.dataset.task] || {}).decision === 'clarify') t.querySelector('.note').focus(); } break;
+				case 'm': if (t) { const b = t.querySelector('.task-copy > b'); addComment(t, b ? b.textContent.trim() : t.dataset.task); } break;
+				case 'n': if (t) t.querySelector('.note').focus(); break;
+				case 'u': nextUndecided(); break;
+				case 'd': if (t) t.classList.toggle('open'); break;
+				case 'D': toggleDetails(); break;
+				case 'c': if (t) { const b = collapseBtn(t.closest('.phase') || t); if (b) b.click(); } break;
+				case '?': if (help) help.hidden = !help.hidden; break;
+				case 'Escape': if (help) help.hidden = true; break;
+				default:
+					if (/^[1-9]$/.test(e.key) && bar) {
+						const chip = bar.querySelectorAll('.chip')[Number(e.key) - 1];
+						if (chip) { filter = chip.dataset.f; applyFilter(); }
+					}
+					return;
+			}
+			e.preventDefault();
+		});
+
+		// ---------- export ----------
+		function decisionsText() {
+			const groups = { reject: [], clarify: [], prototype: [], hold: [], accept: [], undecided: [] };
+			tasks.forEach(t => {
+				const id = t.dataset.task, r = state.tasks[id] || {};
+				const key = groups[r.decision] ? r.decision : 'undecided';
+				groups[key].push({ id, title: titleOf(t), note: (r.note || '').trim(), choice: r.choice ? choiceText(t, r.choice) : '' });
+			});
+			const out = [`Plan review: ${TITLE} (plan-id ${PLAN_ID}, revision ${REV})`];
+			if (backend === 'file') out.push(`Saved in ${fileRel ? '.plan-review/' + fileRel.replace(/[\\/]/g, '__') + '.json' : '.plan-review/'} next to the plan.`);
+			out.push('');
+			[['REJECTED', 'reject'], ['CLARIFY (explain before I decide)', 'clarify'], ['PROTOTYPE FIRST', 'prototype'], ['HOLD', 'hold']].forEach(([label, key]) => {
+				const g = groups[key];
+				if (!g.length) return;
+				out.push(`${label} (${g.length})`);
+				g.forEach(x => { out.push(`- ${x.id} — ${x.title}`); if (x.choice) out.push(`    picked: ${x.choice}`); if (x.note) out.push(`    note: ${x.note.replace(/\n/g, '\n    ')}`); });
+				out.push('');
+			});
+			const acc = groups.accept;
+			if (acc.length) {
+				out.push(`ACCEPTED (${acc.length})`);
+				const noted = acc.filter(x => x.note || x.choice), plain = acc.filter(x => !x.note && !x.choice);
+				noted.forEach(x => { out.push(`- ${x.id} — ${x.title}`); if (x.choice) out.push(`    picked: ${x.choice}`); if (x.note) out.push(`    note: ${x.note.replace(/\n/g, '\n    ')}`); });
+				if (plain.length) out.push((noted.length ? '- also: ' : '') + plain.map(x => x.id).join(', '));
+				out.push('');
+			}
+			const und = groups.undecided;
+			out.push(`UNDECIDED (${und.length})` + (und.length && und.length <= 24 ? ': ' + und.map(x => x.id).join(', ') : ''));
+			out.push('');
+			const open = state.comments.filter(c => c.status !== 'resolved');
+			if (open.length) {
+				out.push(`COMMENTS (${open.length})`);
+				open.forEach(c => {
+					out.push(`- #${state.comments.indexOf(c) + 1}${c.task ? ' on ' + c.task : ''} at "${(c.anchor || '').slice(0, 80)}"`);
+					out.push(`    ${(c.text || '').trim().replace(/\n/g, '\n    ') || '(empty)'}`);
+				});
+				out.push('');
+			}
+			return out.join('\n');
+		}
+
+		// ---------- comments anywhere ----------
+		const mainEl = document.querySelector('main');
+		const BLOCK_SEL = '.task-copy, li, p, h1, h2, h3, h4, dd, dt, td, th, .fig, .callout, .meta, .tldr, .outcome, .gate, pre, table';
+		function blockFor(el) {
+			let b = el.closest(BLOCK_SEL);
+			if (!b) return null;
+			if (b.matches('td, th')) b = b.closest('table') || b;
+			if (b.matches('dd, dt')) b = b.closest('.task-copy') || b.closest('dl') || b;
+			return b;
+		}
+		function hostFor(block) { return block.closest('.task') || block; }
+		function pathOf(el) {
+			const segs = [];
+			for (let n = el; n && n !== mainEl && n.nodeType === 1; n = n.parentElement) {
+				let i = 1, s = n;
+				while ((s = s.previousElementSibling)) if (s.tagName === n.tagName) i++;
+				segs.unshift(n.tagName.toLowerCase() + ':nth-of-type(' + i + ')');
+			}
+			return 'main > ' + segs.join(' > ');
+		}
+		function textOf(el) { return el.textContent.replace(/\s+/g, ' ').trim(); }
+		function findBlock(c) {
+			let el = null;
+			try { el = document.querySelector(c.path); } catch (e) {}
+			const probe = (c.anchor || '').slice(0, 40);
+			if (el && (!probe || textOf(el).includes(probe))) return el;
+			if (probe) {
+				const hit = Array.from(mainEl.querySelectorAll(BLOCK_SEL)).find(b => !b.matches('td, th, dd, dt') && textOf(b).includes(probe));
+				if (hit) return hit;
+			}
+			return null;
+		}
+		function addComment(block, anchor, text) {
+			const task = block.closest('.task');
+			const c = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), path: pathOf(block), anchor: (anchor || textOf(block)).slice(0, 200), task: task ? task.dataset.task : '', text: text || '', status: 'open', created: new Date().toISOString() };
+			state.comments.push(c);
+			save(); renderComments(); summary();
+			const el = document.querySelector('.cmt[data-cmt="' + c.id + '"]');
+			if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.querySelector('textarea').focus(); }
+		}
+		function renderComments() {
+			document.querySelectorAll('.cmt').forEach(el => el.remove());
+			state.comments.forEach((c, i) => {
+				const block = findBlock(c);
+				const host = block ? hostFor(block) : null;
+				const el = document.createElement('div');
+				el.className = 'cmt' + (c.status === 'resolved' ? ' resolved' : '') + (host ? '' : ' lost');
+				el.dataset.cmt = c.id;
+				const head = document.createElement('div'); head.className = 'cmt-head';
+				const pin = document.createElement('span'); pin.className = 'cmt-pin'; pin.textContent = i + 1;
+				const anc = document.createElement('span'); anc.className = 'cmt-anchor'; anc.textContent = (host ? '' : '(anchor not found) ') + '"' + (c.anchor || '') + '"'; anc.title = c.anchor || '';
+				const tools = document.createElement('span'); tools.className = 'cmt-tools';
+				const res = document.createElement('button'); res.type = 'button'; res.textContent = c.status === 'resolved' ? 'Reopen' : 'Resolve';
+				res.addEventListener('click', () => { c.status = c.status === 'resolved' ? 'open' : 'resolved'; save(); renderComments(); summary(); });
+				const del = document.createElement('button'); del.type = 'button'; del.textContent = 'Delete';
+				del.addEventListener('click', () => {
+					if (del.dataset.armed) { state.comments = state.comments.filter(x => x !== c); save(); renderComments(); summary(); return; }
+					del.dataset.armed = '1'; del.textContent = 'Sure?'; setTimeout(() => { delete del.dataset.armed; del.textContent = 'Delete'; }, 2500);
+				});
+				tools.append(res, del); head.append(pin, anc, tools); el.appendChild(head);
+				const ta = document.createElement('textarea'); ta.rows = 1; ta.placeholder = 'What should change here, or what is unclear?'; ta.value = c.text || '';
+				ta.readOnly = c.status === 'resolved';
+				ta.addEventListener('input', () => { c.text = ta.value; save(); });
+				el.appendChild(ta);
+				if (c.reply) {
+					const rp = document.createElement('p'); rp.className = 'reply';
+					const b = document.createElement('b'); b.textContent = 'Reply' + (c.replyRevision ? ' (r' + c.replyRevision + ')' : '');
+					rp.append(b, document.createTextNode(c.reply)); el.appendChild(rp);
+				}
+				if (host && host.classList.contains('task')) host.appendChild(el);
+				else if (host) host.insertAdjacentElement('afterend', el);
+				else mainEl.insertAdjacentElement('afterbegin', el);
+			});
+			renderDrawer();
+		}
+		const drawer = document.getElementById('cmtDrawer');
+		function renderDrawer() {
+			if (!drawer) return;
+			drawer.textContent = '';
+			const h = document.createElement('h3'); h.textContent = state.comments.length ? 'Comments' : 'No comments yet'; drawer.appendChild(h);
+			if (!state.comments.length) { const p = document.createElement('p'); p.textContent = 'Click any text in the page, then press "Comment". Or press m on a task.'; drawer.appendChild(p); }
+			state.comments.forEach((c, i) => {
+				const a = document.createElement('a'); a.href = '#'; a.className = c.status === 'resolved' ? 'resolved' : '';
+				a.textContent = '#' + (i + 1) + ' ' + ((c.text || '').trim().slice(0, 70) || '(empty)');
+				const s = document.createElement('small'); s.textContent = (c.task ? c.task + ' · ' : '') + (c.anchor || '').slice(0, 60); a.appendChild(s);
+				a.addEventListener('click', e => { e.preventDefault(); const el = document.querySelector('.cmt[data-cmt="' + c.id + '"]'); if (el) { showPageOf(el); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.querySelector('textarea').focus(); } });
+				drawer.appendChild(a);
+			});
+		}
+		const hint = document.getElementById('cmtHint');
+		let pending = null;
+		if (mainEl && hint) {
+			mainEl.addEventListener('mouseup', e => {
+				if (e.button !== 0) return;
+				if (e.target.closest('button, textarea, input, select, a, .decide, .note, .cmt, .phase-tools, .reply')) { hint.hidden = true; return; }
+				const block = blockFor(e.target);
+				if (!block) { hint.hidden = true; return; }
+				const sel = window.getSelection();
+				const selText = sel && !sel.isCollapsed ? sel.toString().replace(/\s+/g, ' ').trim() : '';
+				pending = { block, anchor: selText && block.contains(sel.anchorNode) ? selText : textOf(block) };
+				hint.style.left = Math.min(e.clientX + 8, window.innerWidth - 120) + 'px';
+				hint.style.top = Math.min(e.clientY + 10, window.innerHeight - 40) + 'px';
+				hint.hidden = false;
+			});
+			hint.addEventListener('mousedown', e => e.preventDefault());
+			hint.addEventListener('click', () => { if (pending) addComment(pending.block, pending.anchor); hint.hidden = true; pending = null; });
+			document.addEventListener('mousedown', e => { if (e.target !== hint) hint.hidden = true; });
+			document.addEventListener('keydown', e => { if (e.key === 'Escape') hint.hidden = true; });
+		}
+		async function copy(text, btn) {
+			try {
+				await navigator.clipboard.writeText(text);
+				if (btn) { const old = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = old; }, 1200); }
+			} catch (e) { window.prompt('Copy this:', text); }
+		}
+		const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+		on('copyDecisions', e => copy(decisionsText(), e.currentTarget));
+		on('copyJson', e => copy(JSON.stringify(state, null, 2), e.currentTarget));
+		on('nextUndecided', nextUndecided);
+		on('detailsBtn', toggleDetails);
+		on('helpBtn', () => { if (help) help.hidden = !help.hidden; });
+		on('commentsBtn', () => { if (drawer) { drawer.hidden = !drawer.hidden; if (!drawer.hidden) renderDrawer(); } });
+
+		// ---------- roadmap (collapsed by default) + overflow menu ----------
+		const NAV_KEY = 'plan-review:nav';
+		let navOpen = false;
+		try { navOpen = localStorage.getItem(NAV_KEY) === 'open'; } catch (e) {}
+		function applyNav() {
+			const layout = document.querySelector('.layout');
+			if (layout) layout.classList.toggle('nav-hidden', !navOpen);
+			const b = document.getElementById('navBtn');
+			if (b) b.classList.toggle('on', navOpen);
+			try { localStorage.setItem(NAV_KEY, navOpen ? 'open' : 'closed'); } catch (e) {}
+		}
+		on('navBtn', () => { navOpen = !navOpen; applyNav(); });
+		applyNav();
+		const menu = document.getElementById('menu');
+		if (menu) {
+			menu.addEventListener('click', e => { if (e.target.closest('.menu-list button')) menu.open = false; });
+			document.addEventListener('mousedown', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+		}
+		on('resetAll', () => {
+			if (!window.confirm('Clear every decision, note, and comment for this plan?')) return;
+			state.tasks = {}; state.comments = []; save(); tasks.forEach(render); renderComments(); summary();
+		});
+
+		// ---------- boot ----------
+		state.tasks = loadBrowser();
+		(function initialPage() {
+			if (pages.length < 2) return;
+			const m = location.hash.match(/^#page-(\d+)$/);
+			let i = m ? Number(m[1]) - 1 : -1;
+			if (i < 0) { try { i = Number(localStorage.getItem(PAGE_KEY) || 0); } catch (e) { i = 0; } }
+			if (location.hash && !m) { const el = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (el) i = Math.max(0, pageOf(el)); }
+			showPage(isNaN(i) ? 0 : i, false);
+			if (location.hash && !m) setTimeout(onHash, 50);
+		})();
+		tasks.forEach(render); renderComments(); summary(); setSaveState('browser');
+		connect();
+	})();
+	</script>
+</body>
+</html>

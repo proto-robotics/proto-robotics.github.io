@@ -29,7 +29,7 @@
  * cheatsheet, Devices) from its block set.
  */
 
-import { FieldImage, FieldNumber } from 'blockly'
+import { Blocks, FieldImage, FieldNumber } from 'blockly'
 import { Order, pythonGenerator } from 'blockly/python'
 import { processJengaTower } from '@protorobotics/jenga'
 
@@ -77,6 +77,8 @@ export const migrations = []
 export const stepBlockTypes = new Set()
 /** Block types that run what is inside them again and again. */
 export const loopBlockTypes = new Set()
+/** Block types nothing goes under (Forever: what is under it never runs). */
+export const lastBlockTypes = new Set()
 /** Each block type's number slots: slot name to the slot's hidden number block type. */
 export const numberSlots = {}
 /** The hidden number block types. */
@@ -127,6 +129,7 @@ const register = (library) => {
             blockEntries[entry.name] = { entry, category }
             if (entry.step) stepBlockTypes.add(entry.name)
             if (entry.loop) loopBlockTypes.add(entry.name)
+            if (entry.last) lastBlockTypes.add(entry.name)
             numberSlots[entry.name] = Object.fromEntries(
                 entry.blocklyTemplate
                     .filter((part) => part.blocklyInput?.type === 'Number')
@@ -324,6 +327,18 @@ export const splice = (libraries) => {
         })),
         pythonGenerator,
     )
+    // a block nothing goes under has no connection at its bottom (jenga
+    // gives every block one)
+    for (const type of lastBlockTypes) {
+        const definition = Blocks[type]
+        if (!definition || definition.init.lastBlock) continue
+        const init = definition.init
+        definition.init = function () {
+            init.call(this)
+            this.setNextStatement(false)
+        }
+        definition.init.lastBlock = true
+    }
     const cheatsheet = categories
         .filter((category) => !category.hidden)
         .map((category) => ({

@@ -68,8 +68,30 @@ export class ProtoToolbox extends ContinuousToolbox {
      * plugin's choice), and the tab column while it is folded.
      */
     getClientRect() {
+        const Column = simplifiedColumn()
+        if (Column) {
+            // the simplified menu hides the toolbox (radialMenu.js), and
+            // Blockly deletes nothing on a hidden one: its category column
+            // is where a block goes to be deleted, from its top to its
+            // bottom and on past the left edge, as the toolbox was
+            const box = Column.getBoundingClientRect()
+            return new Blockly.utils.Rect(box.top, box.bottom, -1e7, box.right)
+        }
         return this.isFlyoutOpen()
             ? super.getClientRect()
             : Blockly.Toolbox.prototype.getClientRect.call(this)
     }
+
+    /** The column shows that a drop there deletes, as the toolbox does. */
+    updateCursorDeleteStyle_(over) {
+        super.updateCursorDeleteStyle_(over)
+        simplifiedColumn()?.classList.toggle('is-deleting', over && this.wouldDelete_)
+    }
+}
+
+/** The simplified menu's category column, while that menu is on. */
+const simplifiedColumn = () => {
+    if (!document.body.classList.contains('simplified')) return null
+    const Column = document.querySelector('.canvas-categories')
+    return Column?.getClientRects().length ? Column : null
 }

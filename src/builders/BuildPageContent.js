@@ -17,8 +17,10 @@ import buildLineMode from './buildLineMode'
 import { buildSiteNav, watchHeaderHeight } from './buildSiteChrome'
 import { EditorMode, historyChangeEvent } from '../classes/editorMode'
 import createCheatSheetDrawer from '../helpers/cheatSheetDrawerHelper'
+import { keepDrawerTabsApart } from '../helpers/drawerTabsHelper'
 import { watchPhoneLayout } from '../helpers/phoneLayoutHelper'
 import { ensureProjectName } from '../helpers/popUpHelper'
+import { toggleMinimapEvent } from '../mods/radialMenu'
 
 /**
  * Builds the coding page and its two editor modes.
@@ -88,7 +90,12 @@ export default (
 
     const ProjectNameInput = tag(
         'input',
-        { type: 'text', placeholder: 'Project name...' },
+        {
+            type: 'text',
+            placeholder: 'Project name...',
+            // stays in the bar with the simplified menu on
+            class: 'keep-simplified',
+        },
         on('change', () =>
             localStorage.setItem('projectName', ProjectNameInput.value),
         ),
@@ -113,6 +120,10 @@ export default (
         ),
     )
     setMinimap(localStorage.getItem('minimap') === 'on')
+    // the simplified menu's View > Minimap
+    document.addEventListener(toggleMinimapEvent, () =>
+        setMinimap(MinimapToggle.getAttribute('aria-pressed') !== 'true'),
+    )
 
     // Undo and redo, for the editor on screen: what Ctrl+Z and Ctrl+Y do,
     // within reach on a touch screen. Each is off while there is nothing
@@ -121,7 +132,8 @@ export default (
         button(
             {
                 type: 'button',
-                class: 'history-button',
+                // (in the bar with the simplified menu on too)
+                class: 'history-button keep-simplified',
                 'aria-label': label,
                 title: label,
                 disabled: true,
@@ -142,35 +154,81 @@ export default (
     }
     document.addEventListener(historyChangeEvent, updateHistoryButtons)
 
+    const exportProject = async () => {
+        if (await ensureProjectName(ProjectNameInput)) {
+            currentMode.saveCode(ProjectNameInput)
+        }
+    }
+    const importProject = () => currentMode.loadCode(ProjectNameInput)
+
+    const BrainButton = buildBrainButton({
+        getBlockers: () => currentMode?.getSendBlockers?.() ?? [],
+        getIssues: () => currentMode?.getSendIssues?.() ?? [],
+        openIssues: () => currentMode?.openIssues?.(),
+        getProjectName: () => ProjectNameInput.value,
+        getProjectFiles: (projectName) =>
+            currentMode.getProjectFiles(projectName),
+    })
+    BrainButton.classList.add('keep-simplified')
+
+    // Import, then Export, after Send to Brain (simplified menu or not)
+    const ImportButton = button(
+        { type: 'button', class: 'keep-simplified' },
+        'Import',
+        on('click', importProject),
+    )
+    const ExportButton = button(
+        { type: 'button', class: 'keep-simplified' },
+        'Export',
+        on('click', exportProject),
+    )
+
     const Toolbar = tag(
         'tool-bar',
         ProjectNameInput,
         UndoButton,
         RedoButton,
-        buildBrainButton({
-            getBlockers: () => currentMode?.getSendBlockers?.() ?? [],
-            getProjectName: () => ProjectNameInput.value,
-            getProjectFiles: (projectName) =>
-                currentMode.getProjectFiles(projectName),
-        }),
-        button(
-            'Export',
-            on('click', async () => {
-                if (await ensureProjectName(ProjectNameInput)) {
-                    currentMode.saveCode(ProjectNameInput)
-                }
-            }),
-        ),
-        button(
-            'Import',
-            on('click', () => currentMode.loadCode(ProjectNameInput)),
-        ),
+        BrainButton,
+        ImportButton,
+        ExportButton,
         MinimapToggle,
         button(
+            { type: 'button', class: 'keep-simplified' },
             'Switch Editor',
             on('click', () => switchEditor()),
         ),
     )
+
+    // ---- the simplified menu -------------------------------------------------
+
+    // On, it hides the toolbox and its blocks (a click on the canvas opens
+    // a round menu instead: mods/radialMenu.js), every button on the
+    // canvas, the drawers, and the whole top bar but this switch, so it
+    // can be turned off again (styles.css, body.simplified). Remembered
+    // like the minimap.
+    const setSimplified = (wanted) => {
+        document.body.classList.toggle('simplified', wanted)
+        SimplifiedToggle.setAttribute('aria-checked', String(wanted))
+        localStorage.setItem('simplified', wanted ? 'on' : 'off')
+        // Blockly measures the canvas again on a window resize
+        window.dispatchEvent(new Event('resize'))
+    }
+    const SimplifiedToggle = button(
+        {
+            type: 'button',
+            role: 'switch',
+            class: 'simplified-toggle',
+            'aria-checked': 'false',
+        },
+        tag('span', { class: 'simplified-toggle-track', 'aria-hidden': 'true' }),
+        tag('span', 'Simplified Menu'),
+        on('click', () =>
+            setSimplified(
+                SimplifiedToggle.getAttribute('aria-checked') !== 'true',
+            ),
+        ),
+    )
+    setSimplified(localStorage.getItem('simplified') === 'on')
 
     // ---- the page ------------------------------------------------------------
 
@@ -180,6 +238,7 @@ export default (
         buildSiteNav({
             tagline: 'Code Editor',
             controls: [Toolbar],
+            pinned: [SimplifiedToggle],
         }),
     )
     watchHeaderHeight(Header)
@@ -189,6 +248,8 @@ export default (
         () =>
             buildCheatSheetContent({
                 showPrint: false,
+                // the category tabs down the drawer's left edge
+                tabsAside: true,
                 showOpenFullCheatSheet: true,
             }),
         {
@@ -198,6 +259,8 @@ export default (
 
     // the editor fills the window; the page itself never scrolls
     document.body.classList.add('editor')
+    // the Cheatsheet, Code and Issues tabs never lie on each other
+    keepDrawerTabsApart()
 
     return [Header, EditorContainer, CheatSheetDrawer]
 }

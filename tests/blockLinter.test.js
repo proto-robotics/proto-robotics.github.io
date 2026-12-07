@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest'
 import * as Blockly from 'blockly'
 
 import { blockName, durationText, lintBlocks } from '../src/mods/blockLinter'
+import { renameOldBlocks } from '../src/helpers/renamedBlocks'
 import {
     block,
     defineBlocks,
@@ -459,10 +460,52 @@ describe('Repeat and slots', () => {
         )
     })
 
-    test('a block under Forever never runs', () => {
-        expect(only([stack(forever(wait(1)), wait(2))]).message).toMatch(
-            /^This block never runs/,
+    test('nothing goes under Forever', () => {
+        const ws = workspaceOf([forever(wait(1))])
+        expect(ws.getTopBlocks()[0].nextConnection).toBeNull()
+        ws.dispose()
+    })
+
+    test('a program saved with a block under Forever loads, the block cut off below', () => {
+        defineBlocks()
+        const state = renameOldBlocks({
+            blocks: { languageVersion: 0, blocks: [{ ...stack(forever(wait(1)), wait(2)), x: 10, y: 20 }] },
+        })
+        const [top, cut] = state.blocks.blocks
+        expect(top.next).toBeUndefined()
+        expect(cut).toMatchObject({ type: 'wait', x: 10, y: 180 })
+    })
+
+    test('a stack below a Forever stack never runs', () => {
+        const issue = only([
+            { ...forever(wait(1)), x: 0, y: 0 },
+            { ...wait(2), x: 0, y: 300 },
+        ])
+        expect(issue.message).toMatch(/^This stack never runs/)
+        expect(issue.where).toBe('Wait block')
+    })
+
+    test('a stack above a Forever stack runs', () => {
+        expect(
+            lint([
+                { ...wait(2), x: 0, y: 0 },
+                { ...forever(wait(1)), x: 0, y: 300 },
+            ]),
+        ).toEqual([])
+    })
+
+    test('Forever inside a Repeat', () => {
+        expect(
+            only([block('repeatFor', { function: 3 }, { input: slot(forever(wait(1))) })]).message,
+        ).toBe(
+            'Forever never ends, so the Repeat block around it never goes round a second time. Take the Forever out of it, or use a Repeat instead of the Forever.',
         )
+    })
+
+    test('Forever inside an If inside Forever', () => {
+        expect(
+            only([forever(block('if', {}, { function: slot(pressed()), input: slot(forever(wait(1))) }))]).message,
+        ).toMatch(/^Forever never ends, so the Forever block around it/)
     })
 })
 
