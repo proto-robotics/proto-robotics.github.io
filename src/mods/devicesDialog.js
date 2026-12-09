@@ -29,7 +29,7 @@ import {
 } from '../helpers/popUpHelper'
 import { getRoot } from '../helpers/rootHelper'
 import { deviceCard } from './deviceCard'
-import { renameDeviceInBlocks } from './deviceField'
+import { fillBlankDevices, renameDeviceInBlocks } from './deviceField'
 
 /** The type of a change to the devices, in Blockly's undo history. */
 const DEVICES_CHANGE = 'proto_devices_change'
@@ -202,7 +202,15 @@ const devicesEditor = (
             on('click', () =>
                 asOneStep(() => {
                     const list = devices()
+                    const named = (all) =>
+                        all.filter((d) => d.kind === kindName && d.name)
+                    const first = !named(list).length
                     update([...list, kind.fresh(list)])
+                    // the first of its kind: the blocks left blank for
+                    // want of one go on it
+                    if (first) {
+                        fillBlankDevices(workspace, kindName, named(devices())[0]?.name)
+                    }
                 }),
             ),
         )

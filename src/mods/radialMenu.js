@@ -2904,6 +2904,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (!isOn() || event.button !== 0) return
         // (not a press on a menu or the pad over the canvas)
         if (event.target.closest?.('.radial-menu, .block-grid, .number-pad, .canvas-categories')) return
+        // (nor on what lies over the canvas, a pop-up or a dropdown: a sign
+        // under it is found by where the press is, and was taken as pressed)
+        if (!Canvas.contains(event.target)) return
         const sign = event.target.closest?.('.blocklyWarningIcon') ?? warningNear(event)
         if (!sign || !Canvas.contains(sign)) return
         event.preventDefault()
@@ -3211,6 +3214,29 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         })
     }
     workspace.addChangeListener(deselectAfterDrag)
+
+    // Nor is a block left selected by a pick from one of its dropdowns, or
+    // a number typed into it: Blockly hands the focus back to the block
+    // when the dropdown (or the box typed into) closes, which selects it.
+    const editorShown = () => Blockly.DropDownDiv.isVisible() || Blockly.WidgetDiv.isVisible()
+    /** Whether one was open at the last press or key, the one that may close it. */
+    let editorWasOpen = false
+    const noteEditor = () => {
+        editorWasOpen = isOn() && editorShown()
+    }
+    document.addEventListener('pointerdown', noteEditor, true)
+    document.addEventListener('keydown', noteEditor, true)
+    const deselectAfterEdit = (event) => {
+        if (event.type !== Blockly.Events.SELECTED || !event.newElementId) return
+        if (!editorWasOpen || SelectBar) return
+        requestAnimationFrame(() => {
+            // (not under a ring, which keeps its block selected while open)
+            if (SelectBar || editorShown() || document.querySelector('.radial-menu')) return
+            editorWasOpen = false
+            leaveUnselected()
+        })
+    }
+    workspace.addChangeListener(deselectAfterEdit)
 
     // ---- the buttons on the canvas: Add Block, top left; View, bottom right ----
 
@@ -3907,6 +3933,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerdown', notePress, true)
         workspace.removeChangeListener(onOverlapChange)
         workspace.removeChangeListener(deselectAfterDrag)
+        workspace.removeChangeListener(deselectAfterEdit)
+        document.removeEventListener('pointerdown', noteEditor, true)
+        document.removeEventListener('keydown', noteEditor, true)
         clearTimeout(overlapTimer)
         document.removeEventListener('pointermove', onDragMove, true)
         document.removeEventListener('pointerup', onFieldUp, true)

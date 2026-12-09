@@ -208,6 +208,39 @@ export const syncToolboxDevices = (workspace) => {
 }
 
 /**
+ * Puts the program's blank blocks of a kind on a device, as one undoable
+ * change. For the Devices pop-up, when the first device of a kind is added:
+ * a block taken out before there was one was blank, and stayed blank.
+ * @param {object} workspace The program's workspace.
+ * @param {string} kind The kind of device, a key of deviceKinds.
+ * @param {string} name The device's name.
+ */
+export const fillBlankDevices = (workspace, kind, name) => {
+    if (!name) {
+        return
+    }
+    const outer = Blockly.Events.getGroup()
+    if (!outer) Blockly.Events.setGroup(true)
+    try {
+        for (const block of workspace.getAllBlocks(false)) {
+            for (const input of block.inputList) {
+                for (const field of input.fieldRow) {
+                    if (
+                        field instanceof FieldDevice &&
+                        field.kind === kind &&
+                        field.isBlank()
+                    ) {
+                        field.setValue(name)
+                    }
+                }
+            }
+        }
+    } finally {
+        if (!outer) Blockly.Events.setGroup(false)
+    }
+}
+
+/**
  * Points the blocks that use a device by one name at another, as one
  * undoable change. For the Devices pop-up, when a device is renamed, or
  * removed (to '': the blocks are left blank, to be picked again).
