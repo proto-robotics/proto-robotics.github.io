@@ -15,7 +15,6 @@ import { createIssuesDrawer } from '../helpers/issuesDrawerHelper'
 import { openDrawer } from '../helpers/drawerHelper'
 import { checkWithPyrefly } from '../helpers/pyreflyHelper'
 import { getRoot } from '../helpers/rootHelper'
-import { startLineSimplified } from '../mods/lineSimplified'
 
 /**
  * @param {object} [options] Embedding options (see BuildEmbedContent).
@@ -144,8 +143,6 @@ export default ({ persist = true, onChange = null } = {}) => {
             severity: diagnostic.severity,
             message: diagnostic.message,
             where: `Line ${diagnostic.line ?? 1}`,
-            // (a line's warning sign opens the drawer at its issues)
-            blockId: `line-${diagnostic.line ?? 1}`,
         }))
 
     /** What the last check found (the Issues list), for Send to Brain. */
@@ -235,9 +232,6 @@ export default ({ persist = true, onChange = null } = {}) => {
         on('click', () => view.focus()),
     )
     scheduleVerify(0)
-
-    // the simplified menu's tools for it (on only with the menu on)
-    startLineSimplified(view, LineEditor, { revealIssues: (key) => issues.reveal(key) })
 
     const mode = new EditorMode({
         name: 'line',

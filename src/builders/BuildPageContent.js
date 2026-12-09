@@ -18,7 +18,11 @@ import { buildSiteNav, watchHeaderHeight } from './buildSiteChrome'
 import { EditorMode, historyChangeEvent } from '../classes/editorMode'
 import createCheatSheetDrawer from '../helpers/cheatSheetDrawerHelper'
 import { keepDrawerTabsApart } from '../helpers/drawerTabsHelper'
-import { watchPhoneLayout } from '../helpers/phoneLayoutHelper'
+import {
+    isPhoneLayout,
+    onPhoneLayoutChange,
+    watchPhoneLayout,
+} from '../helpers/phoneLayoutHelper'
 import { ensureProjectName } from '../helpers/popUpHelper'
 import { toggleMinimapEvent } from '../mods/radialMenu'
 
@@ -34,6 +38,20 @@ export default (
     toolbox,
     { maxBlocks, maxInstances, codePreview = true } = {},
 ) => {
+    // The round menus (mods/radialMenu.js) are this page's menus: the
+    // toolbox and the canvas buttons they stand in for are hidden
+    // (styles.css, body.simplified). Two places keep the toolbox: the
+    // phone layout, which the round menus were not made for (its toolbar
+    // is behind a menu button they would hide), and a host page of the
+    // editor's library (lib.js), which never has the class.
+    const setMenus = (phone) => {
+        document.body.classList.toggle('simplified', !phone)
+        // Blockly measures the canvas again on a window resize
+        window.dispatchEvent(new Event('resize'))
+    }
+    setMenus(isPhoneLayout())
+    onPhoneLayoutChange(setMenus)
+
     const blockMode = buildBlockMode(toolbox, {
         maxBlocks,
         maxInstances,
@@ -90,12 +108,7 @@ export default (
 
     const ProjectNameInput = tag(
         'input',
-        {
-            type: 'text',
-            placeholder: 'Project name...',
-            // stays in the bar with the simplified menu on
-            class: 'keep-simplified',
-        },
+        { type: 'text', placeholder: 'Project name...' },
         on('change', () =>
             localStorage.setItem('projectName', ProjectNameInput.value),
         ),
@@ -106,24 +119,15 @@ export default (
     }
 
     /** Shows or hides the block editor's minimap; remembered like the mode. */
+    let minimapShown = localStorage.getItem('minimap') === 'on'
     const setMinimap = (wanted) => {
+        minimapShown = wanted
         blockMode.setMinimap(wanted)
-        MinimapToggle.classList.toggle('active', wanted)
-        MinimapToggle.setAttribute('aria-pressed', String(wanted))
         localStorage.setItem('minimap', wanted ? 'on' : 'off')
     }
-    const MinimapToggle = button(
-        'Minimap',
-        { type: 'button', 'aria-pressed': 'false' },
-        on('click', () =>
-            setMinimap(MinimapToggle.getAttribute('aria-pressed') !== 'true'),
-        ),
-    )
-    setMinimap(localStorage.getItem('minimap') === 'on')
-    // the simplified menu's View > Minimap
-    document.addEventListener(toggleMinimapEvent, () =>
-        setMinimap(MinimapToggle.getAttribute('aria-pressed') !== 'true'),
-    )
+    setMinimap(minimapShown)
+    // the View ring's Minimap (mods/radialMenu.js)
+    document.addEventListener(toggleMinimapEvent, () => setMinimap(!minimapShown))
 
     // Undo and redo, for the editor on screen: what Ctrl+Z and Ctrl+Y do,
     // within reach on a touch screen. Each is off while there is nothing
@@ -132,8 +136,7 @@ export default (
         button(
             {
                 type: 'button',
-                // (in the bar with the simplified menu on too)
-                class: 'history-button keep-simplified',
+                class: 'history-button',
                 'aria-label': label,
                 title: label,
                 disabled: true,
@@ -169,16 +172,15 @@ export default (
         getProjectFiles: (projectName) =>
             currentMode.getProjectFiles(projectName),
     })
-    BrainButton.classList.add('keep-simplified')
 
-    // Import, then Export, after Send to Brain (simplified menu or not)
+    // Import, then Export, after Send to Brain
     const ImportButton = button(
-        { type: 'button', class: 'keep-simplified' },
+        { type: 'button' },
         'Import',
         on('click', importProject),
     )
     const ExportButton = button(
-        { type: 'button', class: 'keep-simplified' },
+        { type: 'button' },
         'Export',
         on('click', exportProject),
     )
@@ -191,44 +193,12 @@ export default (
         BrainButton,
         ImportButton,
         ExportButton,
-        MinimapToggle,
         button(
-            { type: 'button', class: 'keep-simplified' },
+            { type: 'button' },
             'Switch Editor',
             on('click', () => switchEditor()),
         ),
     )
-
-    // ---- the simplified menu -------------------------------------------------
-
-    // On, it hides the toolbox and its blocks (a click on the canvas opens
-    // a round menu instead: mods/radialMenu.js), every button on the
-    // canvas, the drawers, and the whole top bar but this switch, so it
-    // can be turned off again (styles.css, body.simplified). Remembered
-    // like the minimap.
-    const setSimplified = (wanted) => {
-        document.body.classList.toggle('simplified', wanted)
-        SimplifiedToggle.setAttribute('aria-checked', String(wanted))
-        localStorage.setItem('simplified', wanted ? 'on' : 'off')
-        // Blockly measures the canvas again on a window resize
-        window.dispatchEvent(new Event('resize'))
-    }
-    const SimplifiedToggle = button(
-        {
-            type: 'button',
-            role: 'switch',
-            class: 'simplified-toggle',
-            'aria-checked': 'false',
-        },
-        tag('span', { class: 'simplified-toggle-track', 'aria-hidden': 'true' }),
-        tag('span', 'Simplified Menu'),
-        on('click', () =>
-            setSimplified(
-                SimplifiedToggle.getAttribute('aria-checked') !== 'true',
-            ),
-        ),
-    )
-    setSimplified(localStorage.getItem('simplified') === 'on')
 
     // ---- the page ------------------------------------------------------------
 
@@ -238,7 +208,6 @@ export default (
         buildSiteNav({
             tagline: 'Code Editor',
             controls: [Toolbar],
-            pinned: [SimplifiedToggle],
         }),
     )
     watchHeaderHeight(Header)

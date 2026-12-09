@@ -93,8 +93,10 @@ const searchCategory = {
  * @param {boolean} [options.readonly=false] Disables workspace editing.
  * @param {boolean} [options.hideToolbox=false] Omits the toolbox UI.
  * @param {boolean} [options.showGrid=true] Shows the Blockly grid.
- * @param {number} [options.startScale=0.65] Initial workspace zoom level.
- *     The flyout keeps its own (FLYOUT_SCALE in mods/flyouts.js).
+ * @param {number} [options.startScale] Initial workspace zoom level: 0.65,
+ *     or 1 in the editor on a tablet, where a field has to be big enough
+ *     to tap. The flyout follows it, so this sets the block size in the
+ *     toolbox too.
  * @param {number} [options.hitArea=0] The smallest place to tap a field
  *     on, in screen pixels at the starting zoom (mods/hitAreas.js): 44 in
  *     the lesson chrome. 0 leaves Blockly's own.
@@ -115,7 +117,7 @@ export const createBlocklyInstance = (
         readonly = false,
         hideToolbox = false,
         showGrid = true,
-        startScale = 0.65,
+        startScale = undefined,
         maxBlocks = undefined,
         maxInstances = undefined,
         sounds = true,
@@ -134,6 +136,10 @@ export const createBlocklyInstance = (
     // the phone layout is decided when the workspace is built; the block
     // mode rebuilds it when the layout changes (buildBlockMode.js)
     const phone = editor && isPhoneLayout()
+    // a touch screen that is not a phone: a tablet
+    const tablet =
+        editor && !phone && (window.matchMedia?.('(pointer: coarse)').matches ?? false)
+    startScale ??= tablet ? 1 : 0.65
 
     const workspaceOptions = {
         readOnly: readonly,

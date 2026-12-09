@@ -67,9 +67,6 @@ const LUCIDE = {
     expand: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
     inputs: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
     selectAll: '<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/><rect width="8" height="8" x="8" y="8" rx="1"/>',
-    moveUp: '<path d="m18 15-6-6-6 6"/>',
-    moveDown: '<path d="m6 9 6 6 6-6"/>',
-    comment: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
     insert: '<path d="M11 12H3"/><path d="M16 6H3"/><path d="M16 18H3"/><path d="M18 9v6"/><path d="M21 12h-6"/>',
     above: '<path d="M5 3h14"/><path d="m18 13-6-6-6 6"/><path d="M12 7v14"/>',
     below: '<path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/>',
@@ -88,7 +85,6 @@ const LUCIDE = {
     save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
     open: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
     code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
-    keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
     copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
@@ -2944,6 +2940,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         if (!isOn() || event.button !== 0) return
         // (not a press on a menu or the pad over the canvas)
         if (event.target.closest?.('.radial-menu, .block-grid, .number-pad, .box-number-pad, .canvas-categories')) return
+        // (nor on what lies over the canvas, a pop-up or a dropdown: a sign
+        // under it is found by where the press is, and was taken as pressed)
+        if (!Canvas.contains(event.target)) return
         const sign = event.target.closest?.('.blocklyWarningIcon') ?? warningNear(event)
         if (!sign || !Canvas.contains(sign)) return
         event.preventDefault()
@@ -3251,6 +3250,29 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         })
     }
     workspace.addChangeListener(deselectAfterDrag)
+
+    // Nor is a block left selected by a pick from one of its dropdowns, or
+    // a number typed into it: Blockly hands the focus back to the block
+    // when the dropdown (or the box typed into) closes, which selects it.
+    const editorShown = () => Blockly.DropDownDiv.isVisible() || Blockly.WidgetDiv.isVisible()
+    /** Whether one was open at the last press or key, the one that may close it. */
+    let editorWasOpen = false
+    const noteEditor = () => {
+        editorWasOpen = isOn() && editorShown()
+    }
+    document.addEventListener('pointerdown', noteEditor, true)
+    document.addEventListener('keydown', noteEditor, true)
+    const deselectAfterEdit = (event) => {
+        if (event.type !== Blockly.Events.SELECTED || !event.newElementId) return
+        if (!editorWasOpen || SelectBar) return
+        requestAnimationFrame(() => {
+            // (not under a ring, which keeps its block selected while open)
+            if (SelectBar || editorShown() || document.querySelector('.radial-menu')) return
+            editorWasOpen = false
+            leaveUnselected()
+        })
+    }
+    workspace.addChangeListener(deselectAfterEdit)
 
     // ---- the buttons on the canvas: Add Block, top left; View, bottom right ----
 
@@ -3949,6 +3971,9 @@ export const startRadialMenu = (workspace, Canvas, hooks = {}) => {
         document.removeEventListener('pointerdown', notePress, true)
         workspace.removeChangeListener(onOverlapChange)
         workspace.removeChangeListener(deselectAfterDrag)
+        workspace.removeChangeListener(deselectAfterEdit)
+        document.removeEventListener('pointerdown', noteEditor, true)
+        document.removeEventListener('keydown', noteEditor, true)
         clearTimeout(overlapTimer)
         document.removeEventListener('pointermove', onDragMove, true)
         document.removeEventListener('pointerup', onFieldUp, true)
