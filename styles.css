@@ -782,154 +782,6 @@
         height: 100%;
     }
 
-    /* ---- the simplified menu's tools (mods/lineSimplified.js): all of
-       it only with the menu on ---- */
-
-    /* the code clear of the category column; its size from View */
-    body.simplified line-editor > div#line-editor-canvas.cm-editor {
-        margin-left: 104px;
-        width: calc(100% - 104px);
-        height: 100%;
-    }
-
-    body.simplified line-editor .cm-content,
-    body.simplified line-editor .cm-gutters {
-        font-size: var(--code-size, 18.67px);
-    }
-
-    /* each line its category's colour down its left edge, and inside a
-       loop or an if, a guide down each step in, as a C-block's mouth */
-    body.simplified line-editor .proto-code-line {
-        box-shadow: inset 4px 0 0 var(--line-colour, transparent);
-        background-image: repeating-linear-gradient(
-            to right,
-            color-mix(in srgb, #f8bf41 55%, transparent) 0 2px,
-            transparent 2px 4ch
-        );
-        background-size: calc(var(--depth, 0) * 4ch) 100%;
-        background-repeat: no-repeat;
-        background-position: 6px 0;
-    }
-
-    /* a line's number takes a tap (its ring) */
-    body.simplified line-editor .cm-lineNumbers .cm-gutterElement {
-        cursor: pointer;
-        min-width: 32px;
-    }
-
-    /* a problem marked with the blocks' warning sign */
-    body.simplified line-editor .cm-lint-marker-error,
-    body.simplified line-editor .cm-lint-marker-warning {
-        width: 1.1em;
-        height: 1.1em;
-        cursor: pointer;
-        background: no-repeat center / contain
-            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5 1.5 21h21z' fill='%238b5cf6' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M12 9v5' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='17.3' r='1.4' fill='%23fff'/%3E%3C/svg%3E");
-        content: '';
-    }
-
-    body.simplified line-editor .cm-lint-marker-error svg,
-    body.simplified line-editor .cm-lint-marker-warning svg {
-        display: none;
-    }
-
-    /* the completion list: rows for a finger */
-    body.simplified .cm-tooltip-autocomplete > ul > li {
-        min-height: 40px;
-        display: flex;
-        align-items: center;
-        padding: 4px 12px !important;
-        font-size: 17px;
-    }
-
-    /* the panel of ready lines: code in the tiles */
-    .line-panel__tile code {
-        display: block;
-        max-width: 420px;
-        padding: 6px 8px;
-        border-left: 4px solid var(--colour);
-        color: var(--text);
-        font: 15px / 1.35 'Source Code Pro', ui-monospace, monospace;
-        text-align: left;
-        white-space: pre;
-    }
-
-    /* an empty program's hint */
-    .line-hint {
-        display: none;
-    }
-
-    body.simplified .line-hint:not([hidden]) {
-        position: absolute;
-        top: 150px;
-        left: 150px;
-        display: block;
-        color: var(--text-faint);
-        font-size: 20px;
-        font-weight: 600;
-        pointer-events: none;
-    }
-
-    /* a number being changed with the number pad: a box over it */
-    .line-number-box {
-        position: absolute;
-        z-index: 60;
-        padding: 2px 6px;
-        border: 2px solid #34b27d;
-        border-radius: 6px;
-        background: #fff;
-        font: var(--code-size, 18.67px) 'Source Code Pro', ui-monospace, monospace;
-        caret-color: transparent;
-        outline: none;
-    }
-
-    /* the key bar on top of the keyboard (a touch screen) */
-    .code-keys {
-        position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 1200;
-        display: none;
-        gap: 6px;
-        padding: 6px 8px;
-        overflow-x: auto;
-        background: #eef0f3;
-        box-shadow: 0 -1px 0 var(--gray-brand);
-        touch-action: pan-x;
-    }
-
-    body.simplified .code-keys.is-shown {
-        display: flex;
-    }
-
-    .code-keys .code-keys__key {
-        flex: 1 0 44px;
-        height: 44px;
-        min-height: 0;
-        padding: 0 8px;
-        border: none;
-        border-radius: 8px;
-        background: #fff;
-        box-shadow: 0 2px 0 var(--gray-brand);
-        color: var(--text);
-        font: 700 20px 'Source Code Pro', ui-monospace, monospace;
-    }
-
-    .code-keys .code-keys__key::before {
-        content: none;
-    }
-
-    .code-keys .code-keys__key--wide {
-        flex-basis: 84px;
-        font-size: 16px;
-    }
-
-    .code-keys .code-keys__key:active {
-        transform: translateY(1px);
-        box-shadow: none;
-    }
-
     issues-drawer {
         --drawer-width: min(360px, calc(100vw - 56px));
 
@@ -3743,88 +3595,23 @@
 }
 
 /* ---------- simplified menu ----------
-   The switch in the top bar (BuildPageContent.js), and what it hides when
-   on: the toolbox and its block list (blocks come from the round menu,
-   mods/radialMenu.js), every button on
-   the canvas, the drawers, and the top bar except the switch itself. */
+   What the coding page (BuildPageContent.js, body.simplified) hides: the
+   toolbox and its block list (blocks come from the round menus,
+   mods/radialMenu.js) and the buttons on the canvas. A host page of the
+   editor's library has no such class and keeps them. */
 @layer layout {
-    .site-nav__pinned {
-        display: flex;
-        align-items: center;
-        flex: none;
-    }
-
-    nav.site-nav button.simplified-toggle {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 7px 14px 7px 8px;
-        margin-bottom: 3px;
-        border: 1px solid var(--line);
-        background: #fff;
-        box-shadow: var(--edge), var(--halo);
-        font-size: 14px;
-        white-space: nowrap;
-    }
-
-    .simplified-toggle-track {
-        position: relative;
-        width: 32px;
-        height: 18px;
-        border-radius: 999px;
-        background: var(--gray-brand);
-        transition: background 150ms ease;
-    }
-
-    .simplified-toggle-track::after {
-        content: '';
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: #fff;
-        box-shadow: 0 1px 2px rgba(33, 36, 44, 0.3);
-        transition: translate 150ms ease;
-    }
-
-    .simplified-toggle[aria-checked='true'] .simplified-toggle-track {
-        background: var(--red);
-    }
-
-    .simplified-toggle[aria-checked='true'] .simplified-toggle-track::after {
-        translate: 14px 0;
-    }
-
-    /* the switch makes the bar longer: the copyright goes sooner, then
-       the tagline, so the toolbar and the switch keep to one line */
     /* an empty links slot (the coding page has none) would still wrap
        onto a line of its own when the bar is full */
     .site-nav__actions:empty {
         display: none;
     }
 
-    @media (max-width: 1520px) {
-        nav.site-nav:has(> .site-nav__pinned) > .site-nav__copy {
-            display: none;
-        }
-    }
-
-    @media (max-width: 1400px) {
-        nav.site-nav:has(> .site-nav__pinned) .site-nav__brand-text {
-            display: none;
-        }
-    }
-
-    /* on: everything but the switch goes */
-    /* on: the bar keeps the PROTO logo, its corner patterns, the project
+    /* the bar keeps the PROTO logo, its corner patterns, the project
        name, Send to Brain, Import, Export and Switch Editor; the
        canvas keeps the Code, Issues and Cheatsheet drawers (Delete is in
        a block's ring, so the trash goes too). The rest is in the round
        menus (radialMenu.js). */
-    body.simplified nav.site-nav > :not(.site-nav__pinned, .site-nav__controls, .site-nav__brand, .mosaic),
-    body.simplified tool-bar > :not(.keep-simplified),
+    body.simplified nav.site-nav > :not(.site-nav__controls, .site-nav__brand, .mosaic),
     body.simplified .blocklyToolbox,
     body.simplified .blocklyFlyout,
     body.simplified .blocklyFlyoutScrollbar,
