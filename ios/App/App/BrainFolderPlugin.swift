@@ -177,6 +177,29 @@ public class BrainFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
     }
 
     private static func describe(_ url: URL, reachable: Bool) -> [String: Any] {
-        return ["uri": url.absoluteString, "name": url.lastPathComponent, "reachable": reachable]
+        return ["uri": url.absoluteString, "name": name(of: url), "reachable": reachable]
+    }
+
+    /**
+     The name a person sees for the folder. For the root of a USB drive iPadOS
+     gives the path's last part as the volume's id
+     (67928729-3C97-3B69-9911-93F9561E47A7), not the label the Files list
+     shows (PROTOBRAIN): seen with a real brain on 2026-12-06. So the volume is
+     asked for its name first, then the folder for the name it is shown by.
+     */
+    private static func name(of url: URL) -> String {
+        let last = url.lastPathComponent
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        guard let values = try? url.resourceValues(forKeys: [.isVolumeKey, .volumeNameKey, .localizedNameKey]) else {
+            return last
+        }
+        if values.isVolume == true, let volume = values.volumeName, !volume.isEmpty {
+            return volume
+        }
+        if let shown = values.localizedName, !shown.isEmpty {
+            return shown
+        }
+        return last
     }
 }
